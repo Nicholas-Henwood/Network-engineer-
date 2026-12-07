@@ -19,3 +19,30 @@ export {
   type Route,
 } from './physical/geometry';
 export type * from './types';
+export { computePower, pduCapacityW } from './power/power';
+export {
+  CHANNEL_MAX_M,
+  PERMANENT_LINK_MAX_M,
+  CATEGORY_REACH,
+  SPLIT_PAIR_ERROR_RATE,
+  negotiate,
+  type Channel,
+  type PortClass,
+} from './l1/links';
+export { KEEPALIVE_FPS, MAC_AGEING_MS, ARP_TIMEOUT_MS } from './l1/traffic';
+export { GOOD_PAIRS, SPLIT_PAIRS, linkCertified, latestLeadTest } from './l1/certifier';
+export { parseIp, sameSubnet, type PingOutcome, type PingProbe } from './net/ping';
+export {
+  openSession,
+  runLine,
+  prompt as cliPrompt,
+  complete as completeCommand,
+  normaliseSwitchIface,
+  type CliKind,
+  type CliLine,
+  type CliResult,
+  type CliSession,
+  type Completion,
+  type RunOutcome,
+  type SwitchMode,
+} from './cli';

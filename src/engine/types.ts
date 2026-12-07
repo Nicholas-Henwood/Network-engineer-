@@ -236,6 +236,8 @@ export interface LinkState {
   reason: LinkDownReason | null;
   /** Cables and permanent links along the channel, in order from a to b. */
   path: string[];
+  /** Engine clock time when the link last went up or down. */
+  since: number;
 }
 
 export interface WireMapPin {

@@ -282,3 +282,99 @@ export function makeTestEngine(seed = 42): Engine {
   e.setup.done();
   return e;
 }
+
+/**
+ * A powered, cabled network for layer 1–3 tests:
+ * - R1: switch sw1 (VLAN 1 address 10.0.0.1/24) at U42, panel pp1 at U41, server srv2 at U10
+ *   cabled straight to sw1 Ethernet1/1, PDUs A and B.
+ * - R2: panel pp2 at U42, server srv1 at U20 cabled through pp2 P01 → permanent link →
+ *   pp1 P01 → sw1 Ethernet1/2, PDUs A and B.
+ * Every device has one PSU on each feed.
+ */
+export function makeNetworkEngine(seed = 42, opts: { splitPairOnSrv2?: boolean } = {}): Engine {
+  const e = Engine.create({ catalogue: testCatalogue, layout: testLayout }, seed);
+  const s = e.setup;
+  for (const rack of ['R1', 'R2']) {
+    const r = rack.toLowerCase();
+    s.addDevice({
+      id: `${r}-pdu-a`,
+      model: 't-pdu',
+      location: { kind: 'zero-u', rack, position: 'left' },
+      feed: 'A',
+    });
+    s.addDevice({
+      id: `${r}-pdu-b`,
+      model: 't-pdu',
+      location: { kind: 'zero-u', rack, position: 'right' },
+      feed: 'B',
+    });
+  }
+  s.addDevice({
+    id: 'sw1',
+    model: 't-switch',
+    location: { kind: 'rack', rack: 'R1', u: 42, side: 'rear' },
+    powerButton: true,
+    ips: [{ iface: 'Vlan1', addr: '10.0.0.1', prefix: 24 }],
+  });
+  s.addDevice({
+    id: 'pp1',
+    model: 't-panel',
+    location: { kind: 'rack', rack: 'R1', u: 41, side: 'rear' },
+  });
+  s.addDevice({
+    id: 'pp2',
+    model: 't-panel',
+    location: { kind: 'rack', rack: 'R2', u: 42, side: 'rear' },
+  });
+  s.addRails('R1', 10, 't-rails-2u');
+  s.addRails('R2', 20, 't-rails-2u');
+  s.addDevice({
+    id: 'srv2',
+    model: 't-server',
+    location: { kind: 'rack', rack: 'R1', u: 10, side: 'front' },
+    powerButton: true,
+    ips: [{ iface: 'eth0', addr: '10.0.0.12', prefix: 24 }],
+    trafficFps: 200,
+  });
+  s.addDevice({
+    id: 'srv1',
+    model: 't-server',
+    location: { kind: 'rack', rack: 'R2', u: 20, side: 'front' },
+    powerButton: true,
+    ips: [{ iface: 'eth0', addr: '10.0.0.11', prefix: 24 }],
+  });
+  for (let i = 1; i <= 4; i++) {
+    const p = `P${String(i).padStart(2, '0')}`;
+    s.addPermanentLink(`pp2:${p}`, `pp1:${p}`, 6, 'cat6a');
+  }
+  const power = (dev: string, rack: string, outlet: number) => {
+    const r = rack.toLowerCase();
+    // End a is the C13 plug (into the PSU), end b the C14 plug (into the PDU outlet).
+    s.addCable({
+      id: `pwr-${dev}-a`,
+      model: 'power-2m',
+      a: `${dev}:PSU1`,
+      b: `${r}-pdu-a:OUT${outlet}`,
+    });
+    s.addCable({
+      id: `pwr-${dev}-b`,
+      model: 'power-2m',
+      a: `${dev}:PSU2`,
+      b: `${r}-pdu-b:OUT${outlet}`,
+    });
+  };
+  power('sw1', 'R1', 1);
+  power('srv2', 'R1', 2);
+  power('srv1', 'R2', 1);
+  s.addCable({
+    id: 'lead-srv2',
+    model: 'cat6a-5m',
+    a: 'srv2:eth0',
+    b: 'sw1:Ethernet1/1',
+    fault: opts.splitPairOnSrv2 ? { kind: 'split-pair' } : null,
+  });
+  s.addCable({ id: 'lead-srv1', model: 'cat6a-5m', a: 'srv1:eth0', b: 'pp2:P01' });
+  s.addCable({ id: 'lead-sw1', model: 'cat6a-1m', a: 'pp1:P01', b: 'sw1:Ethernet1/2' });
+  s.done();
+  return e;
+}

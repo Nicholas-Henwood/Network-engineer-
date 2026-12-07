@@ -10,6 +10,19 @@ import {
   findPortModel,
   type Route,
 } from './physical/geometry';
+import { computePower } from './power/power';
+import { evaluateLinks, walkChannel, type Channel } from './l1/links';
+import { ageTables, runTraffic } from './l1/traffic';
+import { testLead, testLink } from './l1/certifier';
+import {
+  findPath,
+  ipOf,
+  ownerOf,
+  probe,
+  routable,
+  type PingOutcome,
+  type PingProbe,
+} from './net/ping';
 import type {
   Catalogue,
   CableFault,
@@ -22,6 +35,9 @@ import type {
   HostIp,
   LabelTarget,
   Layout,
+  LinkState,
+  SwitchConfig,
+  TestRecord,
   PlugKind,
   PortKind,
   PortRef,
@@ -152,17 +168,23 @@ export class Engine {
     for (const l of this.listeners) l(events);
   }
 
-  /**
-   * Recompute derived state (power, links) after a change.
-   * Phase 0 has no derived state yet; Phase 1 adds power and link evaluation here.
-   */
-  private recompute(_events: EngineEvent[]): void {
-    // intentionally empty in Phase 0
+  /** Recompute derived state after a change: power first, then links (which need power). */
+  private recompute(events: EngineEvent[]): void {
+    computePower(this.st, this.catalogue, events);
+    evaluateLinks(this.st, this.catalogue, events);
   }
 
-  /** Background work while the clock moves (traffic, ageing). Filled in from Phase 1. */
-  private onAdvance(_ms: number, _events: EngineEvent[]): void {
-    // intentionally empty in Phase 0
+  /** Background work while the clock moves: traffic, counters, learning and ageing. */
+  private onAdvance(ms: number, events: EngineEvent[]): void {
+    // Run in one-second steps so learning and ageing see the clock move as it would.
+    let left = ms;
+    while (left > 0) {
+      const step = Math.min(1000, left);
+      this.st.clockMs += step;
+      left -= step;
+      runTraffic(this.st, this.catalogue, step, events);
+      ageTables(this.st);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -226,6 +248,16 @@ export class Engine {
     const pb = portPlacement(this.st, this.catalogue, this.layout, b);
     if (!pa || !pb) return null;
     return routeBetween(this.layout, pa, pb);
+  }
+
+  /** The link on an active port, if its channel reaches another active port. */
+  link(ref: PortRef): LinkState | undefined {
+    return this.st.links[ref];
+  }
+
+  /** The channel from an active port: leads, panels and permanent links to the far end. */
+  channel(ref: PortRef): Channel {
+    return walkChannel(this.st, this.catalogue, ref);
   }
 
   /** The port at the other end of the cable plugged into `ref`, if any. */
@@ -488,13 +520,130 @@ export class Engine {
       .map((l) => l.text);
   }
 
-  /** Advance the virtual clock. Background traffic and ageing happen in registered hooks. */
+  /** Advance the virtual clock. Background traffic, counters and ageing run as it moves. */
   advance(ms: number): void {
     if (ms <= 0) return;
     const events: EngineEvent[] = [];
-    this.st.clockMs += ms;
     this.onAdvance(ms, events);
     this.commit(events);
+  }
+
+  // -------------------------------------------------------------------------
+  // Power
+  // -------------------------------------------------------------------------
+
+  /** Reset a tripped PDU breaker. It trips again at once if the load is still too high. */
+  resetBreaker(pduId: string): Result {
+    const pdu = this.st.devices[pduId];
+    if (!pdu || pdu.feed === undefined) return err('unknown-device');
+    pdu.tripped = false;
+    this.commit([]);
+    return ok();
+  }
+
+  // -------------------------------------------------------------------------
+  // Certifier
+  // -------------------------------------------------------------------------
+
+  certifyLead(cableId: string): Result<TestRecord> {
+    const r = testLead(this.st, this.catalogue, cableId);
+    if (r.ok) this.commit([{ type: 'certifierResult', test: r.value.id, pass: r.value.pass }]);
+    return r;
+  }
+
+  certifyLink(main: PortRef, remote: PortRef): Result<TestRecord> {
+    const r = testLink(this.st, this.catalogue, main, remote);
+    if (r.ok) this.commit([{ type: 'certifierResult', test: r.value.id, pass: r.value.pass }]);
+    return r;
+  }
+
+  // -------------------------------------------------------------------------
+  // Network: counters, configuration and ping
+  // -------------------------------------------------------------------------
+
+  /** Zero the counters on one port, or on every port of a device. */
+  clearCounters(deviceId: string, port?: string): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    const names = port === undefined ? Object.keys(dev.ports) : [port];
+    for (const name of names) {
+      const p = dev.ports[name];
+      if (!p) return err('unknown-port');
+      p.counters = { rxFrames: 0, txFrames: 0, rxBroadcast: 0, crc: 0, inErrors: 0 };
+      p.clearedAt = this.st.clockMs;
+    }
+    this.commit([]);
+    return ok();
+  }
+
+  setHostname(deviceId: string, hostname: string): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    dev.hostname = hostname;
+    this.commit([{ type: 'configChanged', device: deviceId }]);
+    return ok();
+  }
+
+  setPortAdmin(deviceId: string, port: string, up: boolean): Result {
+    const p = this.st.devices[deviceId]?.ports[port];
+    if (!p) return err('unknown-port');
+    p.adminUp = up;
+    this.commit([{ type: 'configChanged', device: deviceId }]);
+    return ok();
+  }
+
+  setPortDescription(deviceId: string, port: string, text: string): Result {
+    const p = this.st.devices[deviceId]?.ports[port];
+    if (!p) return err('unknown-port');
+    p.description = text;
+    this.commit([{ type: 'configChanged', device: deviceId }]);
+    return ok();
+  }
+
+  /** The configuration a switch is running now. */
+  runningConfig(deviceId: string): SwitchConfig | null {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return null;
+    const ports: SwitchConfig['ports'] = {};
+    for (const [name, p] of Object.entries(dev.ports)) {
+      ports[name] = { adminUp: p.adminUp, description: p.description };
+    }
+    return { hostname: dev.hostname, ports };
+  }
+
+  /** Save the running configuration as the startup configuration. */
+  saveConfig(deviceId: string): Result {
+    const cfg = this.runningConfig(deviceId);
+    const dev = this.st.devices[deviceId];
+    if (!cfg || !dev) return err('unknown-device');
+    dev.startup = cfg;
+    this.commit([]);
+    return ok();
+  }
+
+  /**
+   * Ping from a device's IP interface. One probe a second: the clock moves on by `count`
+   * seconds, with background traffic running in between, as it would on real equipment.
+   */
+  ping(deviceId: string, toIp: string, count: number): Result<PingOutcome> {
+    const src = this.st.devices[deviceId];
+    if (!src) return err('unknown-device');
+    if (!src.powered) return err('device-not-powered');
+    const ip = ipOf(src);
+    if (!ip) return err('no-ip-address');
+    if (!routable(src, toIp)) return ok({ kind: 'no-route', from: ip.addr, to: toIp });
+    const events: EngineEvent[] = [];
+    const probes: PingProbe[] = [];
+    const n = Math.max(1, Math.min(100, Math.floor(count)));
+    let reachable = false;
+    for (let i = 1; i <= n; i++) {
+      const dst = ownerOf(this.st, toIp);
+      if (dst && findPath(this.st, src, dst)) reachable = true;
+      probes.push(probe(this.st, src, toIp, i, events));
+      this.onAdvance(1000, events);
+    }
+    this.commit(events);
+    return ok({ kind: reachable ? 'replies' : 'unreachable', from: ip.addr, to: toIp, probes });
   }
 
   /** Port reference helper re-exported for callers. */
