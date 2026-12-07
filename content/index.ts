@@ -1,0 +1,25 @@
+/**
+ * Content registry: every piece of learning content the game ships, in one place.
+ * Codex pages are Markdown files compiled at build time (see build/vite-plugin-codex.ts).
+ */
+import { n10009 } from './objectives/n10-009';
+import { catalogue } from './catalogue';
+import { jnb1 } from './sites/jnb1';
+import { cast } from './cast/names';
+import { scoring } from './scoring';
+import { codexPages } from './codex';
+import { missions } from './missions';
+import { quizItems } from './quiz';
+
+export const content = {
+  objectives: n10009,
+  catalogue,
+  sites: [jnb1],
+  cast,
+  scoring,
+  missions,
+  quiz: quizItems,
+  codex: codexPages,
+};
+
+export { n10009, catalogue, jnb1, cast, scoring, codexPages, missions, quizItems };

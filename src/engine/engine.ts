@@ -1,0 +1,502 @@
+import { hash32, seedPrng } from './core/prng';
+import { err, ok, type Result } from './core/result';
+import type { EngineEvent } from './core/events';
+import {
+  portPlacement,
+  portRef,
+  requiredLength,
+  routeBetween,
+  splitPortRef,
+  findPortModel,
+  type Route,
+} from './physical/geometry';
+import type {
+  Catalogue,
+  CableFault,
+  CableState,
+  DeviceLocation,
+  DeviceModel,
+  DeviceState,
+  EngineState,
+  Feed,
+  HostIp,
+  LabelTarget,
+  Layout,
+  PlugKind,
+  PortKind,
+  PortRef,
+  PortState,
+  RackSide,
+} from './types';
+
+export interface EngineDeps {
+  catalogue: Catalogue;
+  layout: Layout;
+}
+
+export interface DeviceSpec {
+  id: string;
+  model: string;
+  hostname?: string;
+  location: DeviceLocation;
+  powerButton?: boolean;
+  ips?: HostIp[];
+  feed?: Feed;
+  trafficFps?: number;
+}
+
+export interface CableSpec {
+  id?: string;
+  model: string;
+  a?: PortRef | null;
+  b?: PortRef | null;
+  fault?: CableFault | null;
+}
+
+/** Which plug fits which port. */
+const FITS: Record<PortKind, PlugKind | null> = {
+  rj45: 'rj45',
+  'c14-inlet': 'c13',
+  'c13-outlet': 'c14',
+  'sfp-cage': null,
+  console: null,
+  decor: null,
+};
+
+export function macFor(deviceId: string, port: string): string {
+  const h = hash32(`${deviceId}/${port}`);
+  const bytes = [0x02, 0xca, (h >>> 24) & 0xff, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff];
+  return bytes.map((b) => b.toString(16).padStart(2, '0')).join(':');
+}
+
+function newPortState(adminUp: boolean): PortState {
+  return {
+    plug: null,
+    adminUp,
+    description: '',
+    counters: { rxFrames: 0, txFrames: 0, rxBroadcast: 0, crc: 0, inErrors: 0 },
+    clearedAt: 0,
+  };
+}
+
+export class Engine {
+  readonly catalogue: Catalogue;
+  readonly layout: Layout;
+  private st: EngineState;
+  private readonly listeners = new Set<(events: EngineEvent[]) => void>();
+
+  private constructor(deps: EngineDeps, state: EngineState) {
+    this.catalogue = deps.catalogue;
+    this.layout = deps.layout;
+    this.st = state;
+  }
+
+  static create(deps: EngineDeps, seed: number): Engine {
+    const state: EngineState = {
+      v: 1,
+      seed,
+      rng: seedPrng(seed),
+      clockMs: 0,
+      revision: 0,
+      nextId: 1,
+      feeds: { A: true, B: true },
+      devices: {},
+      cables: {},
+      rails: {},
+      permanentLinks: [],
+      labels: {},
+      tests: [],
+      links: {},
+    };
+    return new Engine(deps, state);
+  }
+
+  static restore(deps: EngineDeps, state: EngineState): Engine {
+    return new Engine(deps, JSON.parse(JSON.stringify(state)) as EngineState);
+  }
+
+  /** Live state. Treat as read-only outside the engine. */
+  get state(): Readonly<EngineState> {
+    return this.st;
+  }
+
+  /** Mutable access for engine-internal modules (power, links, cli). */
+  get internal(): EngineState {
+    return this.st;
+  }
+
+  get revision(): number {
+    return this.st.revision;
+  }
+
+  /** A deep, JSON-safe copy of the state, for saving. */
+  snapshot(): EngineState {
+    return JSON.parse(JSON.stringify(this.st)) as EngineState;
+  }
+
+  subscribe(listener: (events: EngineEvent[]) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  nextId(prefix: string): string {
+    const id = `${prefix}${this.st.nextId}`;
+    this.st.nextId += 1;
+    return id;
+  }
+
+  /** Run a change, recompute derived state, bump the revision and notify listeners. */
+  commit(events: EngineEvent[] = []): void {
+    this.recompute(events);
+    this.st.revision += 1;
+    for (const l of this.listeners) l(events);
+  }
+
+  /**
+   * Recompute derived state (power, links) after a change.
+   * Phase 0 has no derived state yet; Phase 1 adds power and link evaluation here.
+   */
+  private recompute(_events: EngineEvent[]): void {
+    // intentionally empty in Phase 0
+  }
+
+  /** Background work while the clock moves (traffic, ageing). Filled in from Phase 1. */
+  private onAdvance(_ms: number, _events: EngineEvent[]): void {
+    // intentionally empty in Phase 0
+  }
+
+  // -------------------------------------------------------------------------
+  // Lookups
+  // -------------------------------------------------------------------------
+
+  device(id: string): DeviceState | undefined {
+    return this.st.devices[id];
+  }
+
+  model(deviceId: string): DeviceModel | undefined {
+    const d = this.st.devices[deviceId];
+    return d ? this.catalogue.devices[d.model] : undefined;
+  }
+
+  port(ref: PortRef): PortState | undefined {
+    const { device, port } = splitPortRef(ref);
+    return this.st.devices[device]?.ports[port];
+  }
+
+  /** Which U positions of a rack are taken, and by what (`device:<id>` or `rails:<id>`). */
+  occupancy(rackId: string): Map<number, string> {
+    const taken = new Map<number, string>();
+    for (const d of Object.values(this.st.devices)) {
+      if (d.location.kind !== 'rack' || d.location.rack !== rackId) continue;
+      const m = this.catalogue.devices[d.model];
+      const h = m?.heightU ?? 1;
+      for (let i = 0; i < h; i++) taken.set(d.location.u + i, `device:${d.id}`);
+    }
+    for (const r of Object.values(this.st.rails)) {
+      if (r.rack !== rackId) continue;
+      for (let i = 0; i < r.heightU; i++)
+        if (!taken.has(r.u + i)) taken.set(r.u + i, `rails:${r.id}`);
+    }
+    return taken;
+  }
+
+  /** The rail kit installed at exactly this rack and U, if any. */
+  railsAt(rackId: string, u: number): string | undefined {
+    return Object.values(this.st.rails).find((r) => r.rack === rackId && r.u === u)?.id;
+  }
+
+  /** Is a device mounted on these rails? */
+  private railsInUse(railId: string): boolean {
+    const r = this.st.rails[railId];
+    if (!r) return false;
+    return Object.values(this.st.devices).some(
+      (d) => d.location.kind === 'rack' && d.location.rack === r.rack && d.location.u === r.u,
+    );
+  }
+
+  /** Route for a cable plugged at both ends, for drawing. */
+  cableRoute(cableId: string): Route | null {
+    const c = this.st.cables[cableId];
+    if (!c || !c.ends.a || !c.ends.b) return null;
+    return this.routeForPorts(c.ends.a, c.ends.b);
+  }
+
+  routeForPorts(a: PortRef, b: PortRef): Route | null {
+    const pa = portPlacement(this.st, this.catalogue, this.layout, a);
+    const pb = portPlacement(this.st, this.catalogue, this.layout, b);
+    if (!pa || !pb) return null;
+    return routeBetween(this.layout, pa, pb);
+  }
+
+  /** The port at the other end of the cable plugged into `ref`, if any. */
+  farEnd(ref: PortRef): PortRef | null {
+    const p = this.port(ref);
+    if (!p?.plug) return null;
+    const c = this.st.cables[p.plug.cable];
+    if (!c) return null;
+    return p.plug.end === 'a' ? c.ends.b : c.ends.a;
+  }
+
+  // -------------------------------------------------------------------------
+  // Scenario set-up (used to build mission start states; bypasses reach checks)
+  // -------------------------------------------------------------------------
+
+  readonly setup = {
+    addDevice: (spec: DeviceSpec): void => {
+      const model = this.catalogue.devices[spec.model];
+      if (!model) throw new Error(`Unknown device model ${spec.model}`);
+      const ports: Record<string, PortState> = {};
+      const macs: Record<string, string> = {};
+      for (const p of model.ports) {
+        ports[p.name] = newPortState(true);
+        if (p.role === 'network' || p.role === 'mgmt') macs[p.name] = macFor(spec.id, p.name);
+      }
+      if (model.kind === 'switch') macs['Vlan1'] = macFor(spec.id, 'Vlan1');
+      const psuLive: Record<string, boolean> = {};
+      for (const p of model.ports) if (p.psu !== undefined) psuLive[String(p.psu)] = false;
+      const dev: DeviceState = {
+        id: spec.id,
+        model: spec.model,
+        hostname: spec.hostname ?? spec.id,
+        location: spec.location,
+        powerButton: spec.powerButton ?? false,
+        powered: false,
+        psuLive,
+        ports,
+        macs,
+        ips: spec.ips ?? [],
+        arp: {},
+        macTable: {},
+        trafficFps: spec.trafficFps ?? 0,
+        startup: null,
+      };
+      if (model.kind === 'pdu') {
+        dev.feed = spec.feed ?? 'A';
+        dev.tripped = false;
+        dev.loadW = 0;
+      }
+      this.st.devices[spec.id] = dev;
+    },
+    addRails: (rack: string, u: number, kit: string): string => {
+      const k = this.catalogue.railKits[kit];
+      if (!k) throw new Error(`Unknown rail kit ${kit}`);
+      const id = this.nextId('rails-');
+      this.st.rails[id] = { id, kit, rack, u, heightU: k.heightU };
+      return id;
+    },
+    addCable: (spec: CableSpec): string => {
+      if (!this.catalogue.cables[spec.model]) throw new Error(`Unknown cable model ${spec.model}`);
+      const id = spec.id ?? this.nextId('cable-');
+      const cable: CableState = {
+        id,
+        model: spec.model,
+        ends: { a: null, b: null },
+        fault: spec.fault ?? null,
+      };
+      this.st.cables[id] = cable;
+      for (const end of ['a', 'b'] as const) {
+        const ref = spec[end];
+        if (!ref) continue;
+        const port = this.port(ref);
+        if (!port) throw new Error(`Unknown port ${ref}`);
+        port.plug = { cable: id, end };
+        cable.ends[end] = ref;
+      }
+      return id;
+    },
+    addPermanentLink: (
+      a: PortRef,
+      b: PortRef,
+      lengthM: number,
+      category: 'cat6' | 'cat6a',
+    ): void => {
+      this.st.permanentLinks.push({ a, b, lengthM, category });
+    },
+    addLabel: (text: string, on: LabelTarget): string => {
+      const id = this.nextId('label-');
+      this.st.labels[id] = { id, text, on };
+      return id;
+    },
+    /** Finish set-up: compute derived state without emitting events. */
+    done: (): void => {
+      this.recompute([]);
+    },
+  };
+
+  // -------------------------------------------------------------------------
+  // Physical operations
+  // -------------------------------------------------------------------------
+
+  installRails(rackId: string, u: number, kit: string): Result<string> {
+    const rack = this.layout.racks[rackId];
+    if (!rack) return err('unknown-rack');
+    const k = this.catalogue.railKits[kit];
+    if (!k) return err('unknown-model');
+    if (u < 1 || u + k.heightU - 1 > rack.heightU) return err('u-out-of-range', { u });
+    const taken = this.occupancy(rackId);
+    for (let i = 0; i < k.heightU; i++) {
+      if (taken.has(u + i)) return err('u-occupied', { u: u + i });
+    }
+    const id = this.nextId('rails-');
+    this.st.rails[id] = { id, kit, rack: rackId, u, heightU: k.heightU };
+    this.commit([{ type: 'railsInstalled', rack: rackId, u, kit }]);
+    return ok(id);
+  }
+
+  mount(deviceId: string, rackId: string, u: number, side: RackSide): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    const model = this.catalogue.devices[dev.model];
+    if (!model) return err('unknown-model');
+    const rack = this.layout.racks[rackId];
+    if (!rack) return err('unknown-rack');
+    if (dev.location.kind !== 'store') return err('device-not-stored');
+    if (model.heightU < 1) return err('u-out-of-range');
+    if (u < 1 || u + model.heightU - 1 > rack.heightU) return err('u-out-of-range', { u });
+
+    const taken = this.occupancy(rackId);
+    if (model.mounting === 'rails') {
+      const railId = this.railsAt(rackId, u);
+      const rails = railId ? this.st.rails[railId] : undefined;
+      if (!rails) return err('rails-missing', { u });
+      if (rails.heightU !== model.heightU || (model.railKit && rails.kit !== model.railKit)) {
+        return err('rails-wrong-size', { u });
+      }
+      if (this.railsInUse(rails.id)) return err('u-occupied', { u });
+      for (let i = 0; i < model.heightU; i++) {
+        const owner = taken.get(u + i);
+        if (owner && owner !== `rails:${rails.id}`) return err('u-occupied', { u: u + i });
+      }
+    } else {
+      for (let i = 0; i < model.heightU; i++) {
+        if (taken.has(u + i)) return err('u-occupied', { u: u + i });
+      }
+    }
+    dev.location = { kind: 'rack', rack: rackId, u, side };
+    this.commit([{ type: 'deviceMounted', device: deviceId, rack: rackId, u }]);
+    return ok();
+  }
+
+  unmount(deviceId: string, place: string): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    if (dev.location.kind !== 'rack') return err('device-not-mounted');
+    if (Object.values(dev.ports).some((p) => p.plug !== null)) return err('cables-attached');
+    dev.location = { kind: 'store', place };
+    this.commit([{ type: 'deviceUnmounted', device: deviceId }]);
+    return ok();
+  }
+
+  /** Move an unmounted device between storage places (cart, hand, shelf). */
+  moveStored(deviceId: string, place: string): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    if (dev.location.kind !== 'store') return err('device-not-stored');
+    dev.location = { kind: 'store', place };
+    this.commit([]);
+    return ok();
+  }
+
+  pressPower(deviceId: string): Result<boolean> {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    if (dev.location.kind === 'store') return err('device-not-mounted');
+    dev.powerButton = !dev.powerButton;
+    this.commit([]);
+    return ok(dev.powerButton);
+  }
+
+  /** Take a new cable from stock. */
+  createCable(modelId: string): Result<string> {
+    if (!this.catalogue.cables[modelId]) return err('unknown-model');
+    const id = this.nextId('cable-');
+    this.st.cables[id] = { id, model: modelId, ends: { a: null, b: null }, fault: null };
+    this.commit([]);
+    return ok(id);
+  }
+
+  /** Plug one end of a cable into a port. */
+  plug(cableId: string, end: 'a' | 'b', ref: PortRef): Result {
+    const cable = this.st.cables[cableId];
+    if (!cable) return err('unknown-cable');
+    const cm = this.catalogue.cables[cable.model];
+    if (!cm) return err('unknown-model');
+    const { device: devId, port: portName } = splitPortRef(ref);
+    const dev = this.st.devices[devId];
+    if (!dev) return err('unknown-device');
+    const model = this.catalogue.devices[dev.model];
+    const pm = model ? findPortModel(model, portName) : undefined;
+    const port = dev.ports[portName];
+    if (!pm || !port) return err('unknown-port');
+    if (dev.location.kind === 'store') return err('device-not-mounted');
+    if (cable.ends[end] !== null) return err('cable-end-busy');
+    if (port.plug) return err('port-occupied');
+    const plugKind = cm.plugs[end === 'a' ? 0 : 1];
+    if (FITS[pm.kind] !== plugKind) {
+      return err('connector-mismatch', { plug: plugKind, port: pm.kind });
+    }
+    const other = end === 'a' ? cable.ends.b : cable.ends.a;
+    if (other === ref) return err('same-port');
+    if (other) {
+      const need = requiredLength(this.st, this.catalogue, this.layout, other, ref);
+      if (need !== null && need > cm.lengthM) {
+        return err('cable-too-short', { needM: Math.round(need * 10) / 10, haveM: cm.lengthM });
+      }
+    }
+    cable.ends[end] = ref;
+    port.plug = { cable: cableId, end };
+    this.commit([{ type: 'cablePlugged', cable: cableId, end, port: ref }]);
+    return ok();
+  }
+
+  unplug(cableId: string, end: 'a' | 'b'): Result<PortRef> {
+    const cable = this.st.cables[cableId];
+    if (!cable) return err('unknown-cable');
+    const ref = cable.ends[end];
+    if (!ref) return err('port-empty');
+    const port = this.port(ref);
+    if (port) port.plug = null;
+    cable.ends[end] = null;
+    this.commit([{ type: 'cableUnplugged', cable: cableId, end, port: ref }]);
+    return ok(ref);
+  }
+
+  applyLabel(text: string, on: LabelTarget): Result<string> {
+    if (on.kind === 'cable-end' && !this.st.cables[on.cable]) return err('unknown-cable');
+    if (on.kind === 'device' && !this.st.devices[on.device]) return err('unknown-device');
+    // A new label on the same spot replaces the old one.
+    for (const l of Object.values(this.st.labels)) {
+      if (JSON.stringify(l.on) === JSON.stringify(on)) delete this.st.labels[l.id];
+    }
+    const id = this.nextId('label-');
+    this.st.labels[id] = { id, text: text.trim(), on };
+    this.commit([{ type: 'labelApplied', label: id }]);
+    return ok(id);
+  }
+
+  removeLabel(labelId: string): Result {
+    if (!this.st.labels[labelId]) return err('unknown-label');
+    delete this.st.labels[labelId];
+    this.commit([]);
+    return ok();
+  }
+
+  labelsOn(on: LabelTarget): string[] {
+    const key = JSON.stringify(on);
+    return Object.values(this.st.labels)
+      .filter((l) => JSON.stringify(l.on) === key)
+      .map((l) => l.text);
+  }
+
+  /** Advance the virtual clock. Background traffic and ageing happen in registered hooks. */
+  advance(ms: number): void {
+    if (ms <= 0) return;
+    const events: EngineEvent[] = [];
+    this.st.clockMs += ms;
+    this.onAdvance(ms, events);
+    this.commit(events);
+  }
+
+  /** Port reference helper re-exported for callers. */
+  static ref = portRef;
+}

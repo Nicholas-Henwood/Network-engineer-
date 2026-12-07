@@ -1,0 +1,51 @@
+# Runs the same checks as `npm run ci` locally: lint, types, content, unit tests with coverage,
+# build, bundle size and the end-to-end tests. Then checks that the Docker image builds.
+# No deploy step.
+name: CI
+
+on:
+  push:
+    branches: [main, 'phase-*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install browsers for the end-to-end tests
+        run: npx playwright install --with-deps chromium webkit
+      - run: npm run ci
+      - name: Keep the end-to-end results if anything failed
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the static image
+        run: docker build -t cold-aisle:ci .
+      - name: Serve it and check the health endpoint
+        run: |
+          docker run -d --name ca -p 8080:80 cold-aisle:ci
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'

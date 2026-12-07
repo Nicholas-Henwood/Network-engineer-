@@ -1,0 +1,79 @@
+# Cold Aisle
+
+A 2.5D data centre simulator that teaches junior network engineering. You work shifts at a fictional colocation campus in Midrand: racking servers, patching, powering up, labelling and fault-finding, on a desktop or a phone, online or off.
+
+Built with Vite, React, TypeScript, React Three Fiber and Zustand. Installable as a PWA; progress is saved on the device.
+
+The full brief is in [docs/SPEC.md](docs/SPEC.md) and the build plan in [docs/PLAN.md](docs/PLAN.md).
+
+## Requirements
+
+- Node.js 24 or later
+- For the end-to-end tests: Playwright's Chromium and WebKit (`npx playwright install chromium webkit`)
+- For the container: Docker
+
+## Run
+
+```sh
+npm ci
+npm run dev          # http://localhost:5173
+```
+
+## Test
+
+```sh
+npm test             # unit tests (engine, content, curriculum, save, game, world)
+npm run lint
+npm run typecheck
+npm run content:check
+npm run e2e          # builds the e2e bundle, then runs Playwright: desktop, phone-landscape,
+                     # phone-portrait and iphone-webkit
+npm run ci           # everything above, plus coverage, a production build and the size check
+```
+
+Screenshots from the end-to-end runs are written to `docs/screenshots/`.
+
+## Build
+
+```sh
+npm run build        # content check, typecheck, production build into dist/
+npm run preview      # serve dist/ on http://localhost:4173
+npm run size         # download size against the 15 MB budget
+```
+
+### Container (Coolify or any Docker host)
+
+```sh
+docker build -t cold-aisle .
+docker run --rm -p 8080:80 cold-aisle     # http://localhost:8080
+```
+
+The image is nginx serving the static build. `/healthz` returns `ok`. Hashed assets are cached for a year; the service worker and the app shell are always revalidated, so updates arrive on the next visit.
+
+## Other scripts
+
+| Script                    | What it does                                                         |
+| ------------------------- | -------------------------------------------------------------------- |
+| `npm run icons`           | Renders the PWA icons in `public/icons/` from `public/favicon.svg`   |
+| `npm run strings:extract` | Writes all content text to `content/locales/en.json` for translators |
+
+## Layout
+
+| Folder           | Contents                                                                   |
+| ---------------- | -------------------------------------------------------------------------- |
+| `src/engine`     | The simulation: pure TypeScript, no browser or rendering code              |
+| `src/curriculum` | Mission runner, checks, hints, scoring, quiz, evidence                     |
+| `src/game`       | The store and the action layer between the UI and the engine               |
+| `src/world`      | The 3D scene, cameras, navigation levels and the tap/keyboard target layer |
+| `src/ui`         | Screens and HUD                                                            |
+| `src/save`       | Saves, autosave, export/import, save codes                                 |
+| `content`        | All learning content as data, validated with zod                           |
+| `docs`           | Spec, plan, sources, figures to verify, content guide, export format       |
+
+## Writing content
+
+See [docs/CONTENT_GUIDE.md](docs/CONTENT_GUIDE.md). Every factual claim needs a source; figures not yet checked are listed in [docs/VERIFY.md](docs/VERIFY.md).
+
+## Licence
+
+All rights reserved. All companies, sites and people in the game are fictional.

@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #0b1220;
+  color: #e5e9f0;
+  overscroll-behavior: none;
+  /* No double-tap page zoom: taps on controls are clicks straight away. The game view sets
+     touch-action: none itself and handles its own pinch and pan. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+.screen {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 bg-slate-800 px-3 text-sm font-medium text-slate-100 shadow-sm transition-colors hover:bg-slate-700 active:bg-slate-600;
+  }
+  .btn:focus-visible,
+  .crumb:focus-visible,
+  .field:focus-visible {
+    outline: 3px solid #ffd54a;
+    outline-offset: 2px;
+  }
+  .btn-primary {
+    @apply border-blue-400/40 bg-blue-600 text-white hover:bg-blue-500 active:bg-blue-700;
+  }
+  .btn-lg {
+    @apply min-h-12 text-base;
+  }
+  .btn-icon {
+    @apply h-11 w-11 shrink-0 p-0 text-lg;
+  }
+  .panel {
+    @apply rounded-xl border border-white/10 bg-slate-900/92 p-3 text-slate-100 shadow-xl backdrop-blur;
+  }
+  .field {
+    @apply min-h-11 rounded-lg border border-white/15 bg-slate-800 px-2 text-slate-100;
+  }
+  .crumb {
+    @apply min-h-11 rounded px-1 text-slate-300 underline-offset-4 hover:text-white hover:underline;
+  }
+  .sheet-backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  .hud-top {
+    padding-top: env(safe-area-inset-top);
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
+    background: linear-gradient(
+      to bottom,
+      rgb(11 18 32 / 0.92),
+      rgb(11 18 32 / 0.6) 75%,
+      rgb(11 18 32 / 0)
+    );
+  }
+}
+
+/* Target layer: real buttons over the 3D objects. Pointer input is hit-tested by the input
+   surface, so the buttons themselves ignore the pointer. */
+.target-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  border-radius: 4px;
+}
+.target-btn[data-active='false'] {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.target-btn:focus-visible {
+  outline: 3px solid #ffd54a;
+  outline-offset: 1px;
+}
+.target-btn[data-hover='true'][data-active='true'] {
+  outline: 2px solid rgb(255 213 74 / 0.85);
+  outline-offset: 0;
+}
+.target-btn[data-kind='slot'][data-active='true'] {
+  background: rgb(79 143 247 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(79 143 247 / 0.8);
+}
+.target-btn[data-kind='slot'][data-active='true']:nth-child(odd) {
+  background: rgb(79 143 247 / 0.24);
+}
