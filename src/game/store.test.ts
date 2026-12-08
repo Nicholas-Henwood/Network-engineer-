@@ -112,3 +112,138 @@ describe('game store', () => {
     expect(other.getState().settings).toEqual(store.getState().settings);
   });
 });
+
+describe('missions in the store', () => {
+  /** Play Mission 1.1 to the debrief through the store. */
+  function playRackAndStack(store: ReturnType<typeof createGameStore>) {
+    const g = () => store.getState();
+    const s = () => {
+      const x = g().session;
+      if (!x) throw new Error('no session');
+      return x;
+    };
+    s().advancePhase();
+    s().advancePhase();
+    g().goTo([hallA]);
+    s().moveCart('A02');
+    g().goTo([rowA, rackA02]);
+    s().pickUp({ kind: 'rails', kit: 'kx-rails-2u' });
+    s().installRails('A02', 20);
+    s().pickUp({ kind: 'device', device: 'srv-02' });
+    s().mount('A02', 20, 'front');
+    for (const [psu, outlet] of [
+      ['PSU1', 'a02-pdu-a:OUT06'],
+      ['PSU2', 'a02-pdu-b:OUT06'],
+    ] as const) {
+      s().pickUp({ kind: 'stock', model: 'power-1m' });
+      s().connect(`srv-02:${psu}`, outlet);
+    }
+    s().pressPower('srv-02');
+    s().printLabel('A02-U20 SRV-02');
+    s().applyLabel(0, { kind: 'device', device: 'srv-02' });
+    expect(s().verify().ok).toBe(true);
+    s().startQuiz();
+    for (const id of s().run?.quiz.items ?? []) {
+      const item = s().mission?.quiz.find((q) => q.id === id);
+      s().answerQuiz(id, item?.answer ?? '');
+    }
+  }
+
+  it('starts an attempt, counts it, and records the best score when finished', async () => {
+    const storage = memoryStorage();
+    const persisted: boolean[] = [];
+    const store = createGameStore({
+      storage,
+      now: () => 9000,
+      requestPersist: () => {
+        persisted.push(true);
+        return Promise.resolve(true);
+      },
+    });
+    await store.getState().boot();
+    expect(store.getState().startMission('9.9')).toBe(false);
+    expect(store.getState().startMission('1.1')).toBe(true);
+    expect(store.getState().progress.missions['1.1']).toMatchObject({ attempts: 1, best: 0 });
+    playRackAndStack(store);
+    const r = store.getState().finishMission();
+    expect(r.ok && r.value.total).toBe(100);
+    expect(store.getState().progress.missions['1.1']).toMatchObject({
+      attempts: 1,
+      best: 100,
+      mastered: true,
+      completed: true,
+    });
+    expect(persisted).toEqual([true]);
+    expect(store.getState().progress.persistRequested).toBe(true);
+    expect(store.getState().exportReminder).toBeNull();
+    await store.getState().flush();
+    expect((storage.save as Save).active?.phase).toBe('debrief');
+    await store.getState().endAttempt();
+    expect(store.getState().saved).toBeNull();
+    expect((storage.save as Save).active).toBeNull();
+    expect((storage.save as Save).progress.missions['1.1']?.best).toBe(100);
+  });
+
+  it('reminds the player to export once every mission of an act is done', async () => {
+    const store = createGameStore({ storage: memoryStorage(), now: () => 9000 });
+    store.setState((st) => ({
+      progress: {
+        ...st.progress,
+        missions: {
+          '1.2': { attempts: 1, best: 90, mastered: true, completed: true },
+          '1.3': { attempts: 1, best: 85, mastered: true, completed: true },
+        },
+      },
+    }));
+    store.getState().startMission('1.1');
+    playRackAndStack(store);
+    store.getState().finishMission();
+    expect(store.getState().exportReminder).toBe(1);
+    store.getState().dismissExportReminder();
+    expect(store.getState().exportReminder).toBeNull();
+    expect(store.getState().progress.exportRemindedActs).toEqual([1]);
+  });
+
+  it('continues a mission exactly, evidence included', async () => {
+    const storage = memoryStorage();
+    const first = createGameStore({ storage, now: () => 9000 });
+    first.getState().startMission('1.3');
+    const s = first.getState().session;
+    if (!s) throw new Error('no session');
+    s.advancePhase();
+    s.advancePhase();
+    s.openTerminal('a01-sw1');
+    s.runCommand('a01-sw1', 'show interfaces e1/1');
+    first.getState().tick(4000);
+    await first.getState().flush();
+    const clock = s.engine.state.clockMs;
+
+    const second = createGameStore({ storage, now: () => 9500 });
+    await second.getState().boot();
+    expect(second.getState().saved?.missionId).toBe('1.3');
+    await second.getState().continueGame();
+    const r = second.getState().session;
+    expect(r?.phase).toBe('do');
+    expect(r?.engine.state.clockMs).toBe(clock);
+    expect(r?.mission?.mission.id).toBe('1.3');
+    expect(r?.evidence.some((e) => e.what === 'a01-sw1 show interfaces Ethernet1/1')).toBe(true);
+  });
+
+  it('runs the clock only while the player is working', () => {
+    const store = createGameStore({ storage: memoryStorage(), now: () => 9000 });
+    store.getState().tick(1000);
+    store.getState().startMission('1.1');
+    const s = store.getState().session;
+    store.getState().tick(1000);
+    expect(s?.engine.state.clockMs).toBe(0); // still in the briefing
+    s?.advancePhase();
+    s?.advancePhase();
+    const rev = store.getState().rev;
+    store.getState().tick(1000);
+    expect(s?.engine.state.clockMs).toBe(1000);
+    expect(store.getState().rev).toBe(rev + 1);
+    store.getState().openSettings();
+    store.getState().tick(1000);
+    expect(s?.engine.state.clockMs).toBe(1000);
+  });
+});

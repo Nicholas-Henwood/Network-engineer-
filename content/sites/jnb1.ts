@@ -92,6 +92,14 @@ const base: SetupOp[] = [
   { op: 'cable', id: 'pwr-sw1-b', model: 'power-2m', a: 'a01-sw1:PSU2', b: 'a01-pdu-b:OUT12' },
   { op: 'cable', id: 'pwr-srv01-a', model: 'power-2m', a: 'srv-01:PSU1', b: 'a01-pdu-a:OUT06' },
   { op: 'cable', id: 'pwr-srv01-b', model: 'power-2m', a: 'srv-01:PSU2', b: 'a01-pdu-b:OUT06' },
+  // srv-01's network lead to the switch, labelled to the site scheme.
+  { op: 'cable', id: 'lead-srv01', model: 'cat6a-2m', a: 'srv-01:eth0', b: 'a01-sw1:Ethernet1/1' },
+  ...(['a', 'b'] as const).map((end): SetupOp => ({
+    op: 'label',
+    text: 'A01-U20-ETH0 / A01-U42-ETH1-1',
+    on: { kind: 'cable-end', cable: 'lead-srv01', end },
+  })),
+  { op: 'label', text: 'A01-U20 SRV-01', on: { kind: 'device', device: 'srv-01' } },
   // Rack A02: patch panel linked to A01 through the overhead tray; space for srv-02.
   {
     op: 'device',

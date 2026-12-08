@@ -179,6 +179,19 @@ export const SetupOpSchema = z.discriminatedUnion('op', [
     category: z.enum(['cat6', 'cat6a']),
   }),
   z.strictObject({
+    /** Move a device defined earlier (in the site's base state) somewhere else. */
+    op: z.literal('move'),
+    device: z.string(),
+    location: DeviceLocationSchema,
+    powerButton: z.boolean().optional(),
+  }),
+  z.strictObject({
+    /** Put a fault on a cable defined earlier. */
+    op: z.literal('fault'),
+    cable: z.string(),
+    fault: z.strictObject({ kind: z.literal('split-pair') }),
+  }),
+  z.strictObject({
     op: z.literal('label'),
     text: z.string(),
     on: z.discriminatedUnion('kind', [
@@ -379,9 +392,21 @@ export const CheckSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...checkBase,
     type: z.literal('pingSucceeds'),
+    /** Device id to ping from. */
     from: z.string(),
+    /** Device id or IPv4 address to ping. */
     to: z.string(),
+    /** Probes to send (defaults to minReplies). */
+    count: z.number().int().min(1).max(100).optional(),
     minReplies: z.number().int().min(1),
+  }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('commandRun'),
+    /** Device the command must run on; any device if left out. */
+    device: z.string().optional(),
+    /** Start of the command in full, as the CLI records it (`show interfaces`). */
+    command: z.string().min(2),
   }),
   z.strictObject({
     ...checkBase,
@@ -393,9 +418,12 @@ export const CheckSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...checkBase,
     type: z.literal('methodBefore'),
-    /** Evidence-log pattern that must appear... */
+    /**
+     * Regular expressions matched against `<kind> <what>` of each evidence-log entry, such as
+     * `^command a01-sw1 show interfaces`. At least one must match an entry...
+     */
     evidence: z.array(z.string()).min(1),
-    /** ...before the first log entry matching this pattern. */
+    /** ...that comes before the first entry matching this expression. */
     before: z.string(),
   }),
 ]);
@@ -420,6 +448,13 @@ export const MissionSchema = z.strictObject({
     site: z.string(),
     seed: z.number().int(),
     setup: z.array(SetupOpSchema),
+    /** Rail kits waiting on the cart. */
+    cartRails: z.array(z.string()).default([]),
+    /** Tools on the belt at the start. */
+    belt: z
+      .array(z.enum(['tablet', 'laptop', 'certifier', 'label-maker']))
+      .max(6)
+      .default(['tablet', 'laptop', 'certifier', 'label-maker']),
   }),
   checks: z.array(CheckSchema).min(1),
   quiz: z.array(z.string()).min(2),

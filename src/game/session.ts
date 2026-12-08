@@ -12,16 +12,39 @@
  */
 import {
   Engine,
+  cliPrompt,
+  completeCommand,
+  findPortModel,
+  openSession,
+  runLine,
   splitPortRef,
   type Catalogue,
+  type Completion,
   type EngineState,
   type LabelTarget,
   type PortRef,
   type RackSide,
   type ReasonCode,
+  type RunOutcome,
+  type TestRecord,
 } from '../engine';
 import { applySetup } from '../curriculum/scenario';
-import type { SetupOp, Site } from '../../content/schema';
+import {
+  advance,
+  answer,
+  backToWork,
+  finish,
+  newRun,
+  takeHint,
+  toQuiz,
+  verify,
+  type CheckOutcome,
+  type Phase,
+  type RunError,
+  type RunState,
+  type Score,
+} from '../curriculum/runner';
+import type { Mission, QuizItem, Scoring, SetupOp, Site } from '../../content/schema';
 import type { EvidenceEntry } from '../save/schema';
 import { anchorOfStack, ROOT, type Anchor, type NavLevel } from './nav';
 import { GameStateSchema, type GameState, type Held, type ToolId } from './state';
@@ -38,7 +61,13 @@ export type GameReason =
   | 'end-in-hand'
   | 'no-label'
   | 'label-empty'
-  | 'not-in-stock';
+  | 'not-in-stock'
+  | 'no-laptop'
+  | 'no-certifier'
+  | 'terminal-closed'
+  | 'certifier-not-placed'
+  | 'no-mission'
+  | RunError;
 
 export type ActionResult<T = undefined> =
   | { ok: true; value: T }
@@ -65,8 +94,24 @@ export interface SessionSnapshot {
   game: GameState;
 }
 
+/** The mission being played, with the content the runner needs. */
+export interface MissionContext {
+  mission: Mission;
+  quiz: readonly QuizItem[];
+  scoring: Scoring;
+}
+
+export interface RestoreOptions {
+  mission?: MissionContext;
+  /** The attempt's evidence log so far (method checks read it). */
+  evidence?: readonly EvidenceEntry[];
+}
+
 export interface StartOptions {
   seed: number;
+  mission?: MissionContext;
+  /** Varies the quiz items between attempts. */
+  attemptSeed?: number;
   setup?: readonly SetupOp[];
   /** Rail kits waiting on the cart. */
   cartRails?: readonly string[];
@@ -87,13 +132,25 @@ export class GameSession {
   readonly site: Site;
   private g: GameState;
   private pending: EvidenceEntry[] = [];
+  /** Every entry of this attempt, for method checks. */
+  private readonly trail: EvidenceEntry[];
   private readonly deps: SessionDeps;
+  readonly mission: MissionContext | null;
 
-  private constructor(site: Site, engine: Engine, game: GameState, deps: SessionDeps) {
+  private constructor(
+    site: Site,
+    engine: Engine,
+    game: GameState,
+    deps: SessionDeps,
+    mission: MissionContext | null,
+    trail: readonly EvidenceEntry[],
+  ) {
     this.site = site;
     this.engine = engine;
     this.g = game;
     this.deps = deps;
+    this.mission = mission;
+    this.trail = [...trail];
   }
 
   static start(
@@ -121,8 +178,14 @@ export class GameSession {
       labels: [],
       nav,
       evidenceWritten: 0,
+      run: opts.mission ? newRun(opts.mission.mission, opts.attemptSeed ?? opts.seed) : null,
+      terminals: {},
+      history: [],
+      certifier: { main: null, remote: null },
     };
-    return new GameSession(site, engine, game, deps);
+    const session = new GameSession(site, engine, game, deps, opts.mission ?? null, []);
+    if (opts.mission) session.log('phase', `start ${opts.mission.mission.id}`, true);
+    return session;
   }
 
   static restore(
@@ -130,10 +193,11 @@ export class GameSession {
     catalogue: Catalogue,
     snap: SessionSnapshot,
     deps: SessionDeps,
+    opts: RestoreOptions = {},
   ): GameSession {
     const game = GameStateSchema.parse(snap.game);
     const engine = Engine.restore({ catalogue, layout: site.layout }, snap.engine);
-    return new GameSession(site, engine, game, deps);
+    return new GameSession(site, engine, game, deps, opts.mission ?? null, opts.evidence ?? []);
   }
 
   // -------------------------------------------------------------------------
@@ -228,6 +292,12 @@ export class GameSession {
     if (ok !== undefined) entry.ok = ok;
     if (data !== undefined) entry.data = data;
     this.pending.push(entry);
+    this.trail.push(entry);
+  }
+
+  /** The whole evidence log of this attempt so far. */
+  get evidence(): readonly EvidenceEntry[] {
+    return this.trail;
   }
 
   /** Entries not yet written to storage, with the index the first one belongs at. */
@@ -405,6 +475,7 @@ export class GameSession {
       if (!h) return fail('hands-empty');
       if (h.kind !== 'lead' && h.kind !== 'cable-end') return fail('wrong-item');
       if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
+      if (this.certifierAt(port)) return fail('port-occupied');
       const end = h.kind === 'lead' ? 'a' : h.end;
       const r = this.engine.plug(h.cable, end, port);
       if (!r.ok) return r;
@@ -421,6 +492,7 @@ export class GameSession {
       if (h.kind !== 'lead') return fail('wrong-item');
       if (!this.atRack(this.rackOfPort(a)) || !this.atRack(this.rackOfPort(b)))
         return fail('not-here');
+      if (this.certifierAt(a) || this.certifierAt(b)) return fail('port-occupied');
       const first = this.engine.plug(h.cable, 'a', a);
       if (!first.ok) return first;
       const second = this.engine.plug(h.cable, 'b', b);
@@ -492,8 +564,266 @@ export class GameSession {
     });
   }
 
+  /** Put the loose lead in your hand in the faulty-items bin. It leaves play. */
+  discard(): ActionResult {
+    const h = this.g.hand;
+    return this.act(`discard ${h && 'cable' in h ? h.cable : 'nothing'}`, () => {
+      if (!h) return fail('hands-empty');
+      if (h.kind === 'cable-end') return fail('end-in-hand');
+      if (h.kind !== 'lead') return fail('wrong-item');
+      this.g.hand = null;
+      return done();
+    });
+  }
+
   /** Look closely at something (an info card, a port's counters). Recorded for method checks. */
   inspect(target: string): ActionResult {
     return this.act(`inspect ${target}`, () => done());
+  }
+
+  /**
+   * Let game time pass (the world clock). Not an action: no evidence, and no autosave of its
+   * own; the caller redraws, and the next save picks up the clock.
+   */
+  tick(ms: number): void {
+    if (ms <= 0) return;
+    this.engine.advance(ms);
+  }
+
+  // -------------------------------------------------------------------------
+  // Certifier
+  // -------------------------------------------------------------------------
+
+  /** Which certifier unit, if any, is plugged into this port. */
+  certifierAt(port: PortRef): 'main' | 'remote' | null {
+    if (this.g.certifier.main === port) return 'main';
+    if (this.g.certifier.remote === port) return 'remote';
+    return null;
+  }
+
+  /** Plug the certifier's main or remote unit into an empty patch-panel port. */
+  placeCertifier(unit: 'main' | 'remote', port: PortRef): ActionResult {
+    return this.act(`placeCertifier ${unit} ${port}`, () => {
+      if (!this.g.belt.includes('certifier')) return fail('no-certifier');
+      if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
+      const { device, port: name } = splitPortRef(port);
+      const model = this.engine.model(device);
+      const pm = model ? findPortModel(model, name) : undefined;
+      if (!pm) return fail('unknown-port');
+      if (pm.role !== 'passive') return fail('not-a-panel-port');
+      if (this.engine.port(port)?.plug) return fail('port-occupied');
+      const other = unit === 'main' ? this.g.certifier.remote : this.g.certifier.main;
+      if (other === port) return fail('same-port');
+      this.g.certifier[unit] = port;
+      return done();
+    });
+  }
+
+  /** Unplug a certifier unit and put it back on the belt. */
+  collectCertifier(unit: 'main' | 'remote'): ActionResult {
+    return this.act(`collectCertifier ${unit}`, () => {
+      const port = this.g.certifier[unit];
+      if (!port) return fail('certifier-not-placed');
+      if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
+      this.g.certifier[unit] = null;
+      return done();
+    });
+  }
+
+  private logTest(what: string, r: ActionResult<TestRecord>): ActionResult<TestRecord> {
+    this.log(
+      'action',
+      what,
+      r.ok,
+      r.ok
+        ? { pass: r.value.pass, reason: r.value.reason, lengthM: r.value.lengthM }
+        : { reason: r.reason },
+    );
+    this.changed();
+    return r;
+  }
+
+  /** Test the permanent link between the two placed units. */
+  testLink(): ActionResult<TestRecord> {
+    const { main, remote } = this.g.certifier;
+    const what = `testLink ${main ?? '?'} ${remote ?? '?'}`;
+    if (!this.g.belt.includes('certifier')) return this.logTest(what, fail('no-certifier'));
+    if (!main || !remote) return this.logTest(what, fail('certifier-not-placed'));
+    return this.logTest(what, this.engine.certifyLink(main, remote));
+  }
+
+  /** Test the loose lead in your hand (both ends go into the certifier). */
+  testLead(): ActionResult<TestRecord> {
+    const h = this.g.hand;
+    const what = `testLead ${h && 'cable' in h ? h.cable : '?'}`;
+    if (!this.g.belt.includes('certifier')) return this.logTest(what, fail('no-certifier'));
+    if (!h) return this.logTest(what, fail('hands-empty'));
+    if (h.kind !== 'lead') return this.logTest(what, fail('wrong-item'));
+    return this.logTest(what, this.engine.certifyLead(h.cable));
+  }
+
+  // -------------------------------------------------------------------------
+  // Terminal (the laptop)
+  // -------------------------------------------------------------------------
+
+  openTerminal(device: string): ActionResult<string> {
+    return this.act(`openTerminal ${device}`, () => {
+      if (!this.g.belt.includes('laptop')) return fail('no-laptop');
+      const open = this.g.terminals[device];
+      if (open && !open.closed) return done(cliPrompt(this.engine, open));
+      const r = openSession(this.engine, device);
+      if (!r.ok) return r;
+      this.g.terminals[device] = r.value;
+      return done(cliPrompt(this.engine, r.value));
+    });
+  }
+
+  closeTerminal(device: string): ActionResult {
+    return this.act(`closeTerminal ${device}`, () => {
+      if (!this.g.terminals[device]) return fail('terminal-closed');
+      delete this.g.terminals[device];
+      return done();
+    });
+  }
+
+  terminalPrompt(device: string): string | null {
+    const t = this.g.terminals[device];
+    return t && !t.closed ? cliPrompt(this.engine, t) : null;
+  }
+
+  completeCommand(device: string, input: string): Completion {
+    const t = this.g.terminals[device];
+    return t ? completeCommand(this.engine, t, input) : { partial: '', options: [] };
+  }
+
+  /**
+   * Run one line in a device's terminal. The evidence log keeps the command in full
+   * (`a01-sw1 show interfaces Ethernet1/1`) with what was typed and the output.
+   */
+  runCommand(device: string, line: string): ActionResult<RunOutcome> {
+    const t = this.g.terminals[device];
+    if (!t || t.closed) return fail('terminal-closed');
+    const o = runLine(this.engine, t, line);
+    this.g.terminals[device] = o.session;
+    const typed = line.trim();
+    if (typed) {
+      this.g.history = [...this.g.history.filter((h) => h !== typed), typed].slice(-50);
+      this.log(
+        'command',
+        o.command ? `${device} ${o.command}` : `${device} ! ${typed}`,
+        o.command !== null,
+        {
+          input: line,
+          output: o.lines.map((l) => (l.kind === 'help' ? `${l.word}  ${l.key}` : l.text)),
+        },
+      );
+    }
+    this.changed();
+    return done(o);
+  }
+
+  // -------------------------------------------------------------------------
+  // Mission steps
+  // -------------------------------------------------------------------------
+
+  get run(): RunState | null {
+    return this.g.run;
+  }
+
+  private step<T>(
+    f: (
+      run: RunState,
+      m: MissionContext,
+    ) => { ok: true; value: T } | { ok: false; reason: RunError },
+    next: (v: T) => RunState,
+    record: (v: T, run: RunState) => void,
+  ): ActionResult<T> {
+    const run = this.g.run;
+    const m = this.mission;
+    if (!run || !m) return fail('no-mission');
+    const r = f(run, m);
+    if (!r.ok) return fail(r.reason);
+    this.g.run = next(r.value);
+    record(r.value, this.g.run);
+    this.changed();
+    return done(r.value);
+  }
+
+  /** Briefing → learn → do. */
+  advancePhase(): ActionResult<RunState> {
+    return this.step(
+      (run) => advance(run),
+      (v) => v,
+      (_, run) => this.log('phase', `phase ${run.phase}`, true),
+    );
+  }
+
+  /** Show the next hint on a check (costs points). */
+  hint(checkId: string): ActionResult<{ level: 1 | 2 | 3; text: string }> {
+    const r = this.step(
+      (run, m) => takeHint(run, m.mission, checkId),
+      (v) => v.run,
+      (v) => this.log('hint', `hint ${checkId} ${v.level}`, true),
+    );
+    if (!r.ok) return r;
+    const check = this.mission?.mission.checks.find((c) => c.id === checkId);
+    return done({ level: r.value.level, text: check?.hints[r.value.level - 1] ?? '' });
+  }
+
+  /** Run every check now. Game time passes if counters need watching. */
+  verify(): ActionResult<{ results: CheckOutcome[]; waitedMs: number }> {
+    const r = this.step(
+      (run, m) => verify(run, m.mission, { engine: this.engine, evidence: this.trail }),
+      (v) => v.run,
+      (v) => {
+        for (const res of v.run.results ?? [])
+          this.log('check', `check ${res.id}`, res.pass, res.why ? { why: res.why } : undefined);
+      },
+    );
+    if (!r.ok) return r;
+    return done({ results: r.value.run.results ?? [], waitedMs: r.value.waitedMs });
+  }
+
+  backToWork(): ActionResult<RunState> {
+    return this.step(
+      (run) => backToWork(run),
+      (v) => v,
+      () => this.log('phase', 'phase do', true),
+    );
+  }
+
+  startQuiz(): ActionResult<RunState> {
+    return this.step(
+      (run) => toQuiz(run),
+      (v) => v,
+      () => this.log('phase', 'phase quiz', true),
+    );
+  }
+
+  answerQuiz(itemId: string, optionId: string): ActionResult<{ correct: boolean }> {
+    const item = this.mission?.quiz.find((q) => q.id === itemId);
+    if (!item) return fail('unknown-item');
+    const r = this.step(
+      (run) => answer(run, item, optionId),
+      (v) => v.run,
+      (v) => this.log('quiz', `quiz ${itemId} ${optionId}`, v.correct),
+    );
+    return r.ok ? done({ correct: r.value.correct }) : r;
+  }
+
+  /** Close the quiz and score the attempt. */
+  finishMission(): ActionResult<Score> {
+    const r = this.step(
+      (run, m) => finish(run, m.mission, m.quiz, m.scoring),
+      (v) => v,
+      (_, run) => this.log('phase', 'phase debrief', true, { score: run.score }),
+    );
+    if (!r.ok) return r;
+    const score = r.value.score;
+    return score ? done(score) : fail('wrong-phase');
+  }
+
+  get phase(): Phase | null {
+    return this.g.run?.phase ?? null;
   }
 }

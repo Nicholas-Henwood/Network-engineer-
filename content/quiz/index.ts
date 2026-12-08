@@ -1,4 +1,5 @@
 import type { QuizItem } from '../schema';
+import { act1Quiz } from './act-1';
 
-/** Knowledge-check item bank. Act 1 items arrive in Phase 1. */
-export const quizItems: QuizItem[] = [];
+/** Knowledge-check item bank. */
+export const quizItems: QuizItem[] = [...act1Quiz];

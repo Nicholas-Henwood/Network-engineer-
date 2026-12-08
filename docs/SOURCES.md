@@ -27,5 +27,11 @@ Rules:
 |---|---|---|---|
 | CompTIA Network+ exam objectives | N10-009 | Objective map (`content/objectives/n10-009.ts`) | No (see VERIFY V1) |
 | EIA-310 | Revision E | Rack unit height | No (see VERIFY V2) |
+| ANSI/TIA-568.2-D | 2018 | Channel and permanent-link lengths, pin and pair assignments | No (see VERIFY V5, V6, V9) |
+| ISO/IEC 11801-1 | 2017 | Channel model (international equivalent) | No (see VERIFY V5) |
+| IEEE 802.3 | 2022, clauses 40 and 55 | 1000BASE-T and 10GBASE-T reach | No (see VERIFY V7) |
+| TIA TSB-155 | 2007 | 10GBASE-T over Cat6 | No (see VERIFY V7) |
+| IEEE 802.1Q | 2022 | Default MAC address ageing time | No (see VERIFY V8) |
+| NRS 048-2 / SANS 10142-1 | Current editions | South African supply voltage | No (see VERIFY V10) |
 
-Phase 1 adds the sources for Act 1: cabling standards (channel and permanent-link limits, categories), power distribution basics, and labelling practice.
+Labelling practice in Act 1 follows our own site scheme (see `content/sites/jnb1.ts`); it is a game convention inspired by ANSI/TIA-606, and the codex says so rather than quoting the standard.

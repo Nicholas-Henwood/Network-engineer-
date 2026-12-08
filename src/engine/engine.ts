@@ -91,7 +91,7 @@ function newPortState(adminUp: boolean): PortState {
     adminUp,
     description: '',
     counters: { rxFrames: 0, txFrames: 0, rxBroadcast: 0, crc: 0, inErrors: 0 },
-    clearedAt: 0,
+    clearedAt: null,
   };
 }
 
@@ -343,6 +343,19 @@ export class Engine {
       category: 'cat6' | 'cat6a',
     ): void => {
       this.st.permanentLinks.push({ a, b, lengthM, category });
+    },
+    /** Put an existing device somewhere else (missions that start after an earlier one). */
+    moveDevice: (id: string, location: DeviceLocation, powerButton?: boolean): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      d.location = location;
+      if (powerButton !== undefined) d.powerButton = powerButton;
+    },
+    /** Put a fault on (or clear it from) an existing cable. */
+    setFault: (cableId: string, fault: CableFault | null): void => {
+      const c = this.st.cables[cableId];
+      if (!c) throw new Error(`Unknown cable ${cableId}`);
+      c.fault = fault;
     },
     addLabel: (text: string, on: LabelTarget): string => {
       const id = this.nextId('label-');

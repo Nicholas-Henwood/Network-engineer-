@@ -45,11 +45,31 @@ Each mission attempt has its own list, keyed by attempt id. Entries are only eve
 | `ok` | Whether the action or check succeeded (absent when it doesn't apply) |
 | `data` | Extra details, e.g. the command's output or the check's result |
 
-Example:
+Examples:
 
-```json
+```jsonc
 { "t": 1765119845000, "clock": 312, "kind": "action", "what": "mount srv-02 A02 U20 front", "ok": true }
+
+// A command, written in full however it was typed ("sh int e1/1"), with what was typed and the output.
+{ "t": 1765119900000, "clock": 41000, "kind": "command", "what": "a01-sw1 show interfaces Ethernet1/1", "ok": true,
+  "data": { "input": "sh int e1/1", "output": ["Ethernet1/1 is up, line protocol is up (connected)", "..."] } }
+
+// Input the device rejected: "!" before what was typed, ok false.
+{ "t": 1765119910000, "clock": 41000, "kind": "command", "what": "a01-sw1 ! shw int", "ok": false, "data": { "input": "shw int", "output": ["..."] } }
+
+// A certifier test, with its result.
+{ "t": 1765119990000, "clock": 52000, "kind": "action", "what": "testLead lead-srv01", "ok": true,
+  "data": { "pass": false, "reason": "split-pair", "lengthM": 2 } }
+
+// Mission steps: phases, hints, each check at verify time, quiz answers and the final score.
+{ "kind": "phase", "what": "phase do", "ok": true, "t": 0, "clock": 0 }
+{ "kind": "hint", "what": "hint feeds 1", "ok": true, "t": 0, "clock": 0 }
+{ "kind": "check", "what": "check clean", "ok": false, "data": { "why": "errors" }, "t": 0, "clock": 0 }
+{ "kind": "quiz", "what": "quiz q.1-3.crc a", "ok": true, "t": 0, "clock": 0 }
+{ "kind": "phase", "what": "phase debrief", "ok": true, "data": { "score": { "total": 92, "mastered": true } }, "t": 0, "clock": 0 }
 ```
+
+`what` always starts with a verb (`mount`, `plug`, `testLink`…) or, for commands, the device id followed by the command.
 
 ## What the file is and isn't
 

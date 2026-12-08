@@ -7,7 +7,7 @@ import { catalogue } from './catalogue';
 import { jnb1 } from './sites/jnb1';
 import { cast } from './cast/names';
 import { scoring } from './scoring';
-import { codexPages } from './codex';
+import { codexDiagrams, codexPages } from './codex';
 import { missions } from './missions';
 import { quizItems } from './quiz';
 
@@ -20,6 +20,7 @@ export const content = {
   missions,
   quiz: quizItems,
   codex: codexPages,
+  diagrams: Object.keys(codexDiagrams),
 };
 
-export { n10009, catalogue, jnb1, cast, scoring, codexPages, missions, quizItems };
+export { n10009, catalogue, jnb1, cast, scoring, codexPages, codexDiagrams, missions, quizItems };

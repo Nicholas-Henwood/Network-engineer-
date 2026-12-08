@@ -28,6 +28,39 @@ A mission is one TypeScript file in `content/missions/act-N/`, built with `defin
 
 Every mission must be playable on a phone and with a keyboard alone. Don't write a check that depends on how the player reached the result.
 
+Missions in an act build on each other, but each one starts from a fixed state (see `content/missions/act-1/states.ts`), so any mission can be replayed on its own. Set-up steps can add devices, rails, cables, permanent links and labels, move a device defined earlier (`move`) and put a fault on a cable (`fault`).
+
+### The check library
+
+| Type | Passes when |
+|---|---|
+| `railsInstalled` | rails are fitted at that rack and U |
+| `deviceMounted`, `deviceFacing` | the device is in that rack and U, facing that way |
+| `psusOnDistinctFeeds` | every PSU is corded to a PDU, and no two share a feed |
+| `devicePowered` | the device is on (with `allPsus`, every PSU is live) |
+| `deviceLabelled` | the device carries a label that follows the scheme |
+| `linkUp` | the port's link is up, at `minSpeed` Mb/s or more |
+| `channelComplete` | the channel from `a` reaches `b` |
+| `linkCertified` | the latest link test between `a` and `b` passed |
+| `channelLeadsCertified`, `channelLabelled`, `channelTidy` | every lead in the port's channel passed a lead test / is labelled at both ends / has no more than `maxSlackM` of spare length |
+| `pingSucceeds` | `count` pings from `from` to `to` (a device or address) get at least `minReplies` replies; it pings in a copy, so checking changes nothing |
+| `countersClean` | the port's counters were cleared, at least `forMs` of game time has passed, and there are no CRC or input errors. Verify lets that time pass if needed |
+| `cableOutOfService` | the cable is unplugged at both ends |
+| `commandRun` | a command starting with `command` (written in full, as the evidence log records it) ran on `device` |
+| `methodBefore` | an evidence entry matching one of `evidence` comes before the first entry matching `before`. Patterns are regular expressions over `<kind> <what>`, for example `^command a01-sw1 show interfaces` |
+
+`category: 'tidiness'` puts a check in the tidiness share of the score (labels, lead lengths); everything else is core.
+
+## The labelling scheme
+
+The site scheme is a game convention in the style of ANSI/TIA-606: location first, then the port.
+
+- **Port:** rack, lowest U the device occupies (two digits), port label: `A02-U20-ETH0`, `A01-U42-ETH1-5`, `A02-U42-P05`.
+- **Device:** rack and lowest U, a space, then the host name: `A02-U20 SRV-02`.
+- **Patch lead:** the same label at both ends, naming both ports: `A02-U20-ETH0 / A02-U42-P05`. Either end may come first.
+
+Case and extra spaces don't matter. The label maker composes labels to this scheme, and `src/curriculum/labels.ts` checks them.
+
 ## Codex pages
 
 Markdown in `content/codex/`, one page per topic, with front matter (id, title, objectives, sources). The schema enforces a word limit (400 words) so each page stays a quick read. Use diagrams (SVG in `content/codex/diagrams/`) where a picture explains better than words.

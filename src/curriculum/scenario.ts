@@ -34,6 +34,12 @@ export function applySetup(engine: Engine, ops: readonly SetupOp[]): void {
       case 'permanentLink':
         engine.setup.addPermanentLink(op.a, op.b, op.lengthM, op.category);
         break;
+      case 'move':
+        engine.setup.moveDevice(op.device, op.location, op.powerButton);
+        break;
+      case 'fault':
+        engine.setup.setFault(op.cable, op.fault);
+        break;
       case 'label':
         engine.setup.addLabel(op.text, op.on);
         break;

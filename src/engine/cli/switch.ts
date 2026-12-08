@@ -126,7 +126,7 @@ function interfaceDetail(ctx: CliContext, port: string): string[] {
     `  Input:  ${c.rxFrames} frames, ${c.rxBroadcast} broadcasts`,
     `          ${c.inErrors} input errors, ${c.crc} CRC`,
     `  Output: ${c.txFrames} frames`,
-    `  Counters last cleared: ${p.clearedAt === 0 ? 'never' : `${hms(now - p.clearedAt)} ago`}`,
+    `  Counters last cleared: ${p.clearedAt === null ? 'never' : `${hms(now - p.clearedAt)} ago`}`,
   );
   return text;
 }

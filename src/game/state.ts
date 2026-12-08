@@ -3,6 +3,7 @@
  * Plain JSON, saved with the engine snapshot after every action.
  */
 import { z } from 'zod';
+import { RunStateSchema } from '../curriculum/runner';
 import { AnchorSchema, NavLevelSchema } from './nav';
 
 export const HeldSchema = z.discriminatedUnion('kind', [
@@ -19,6 +20,15 @@ export type Held = z.infer<typeof HeldSchema>;
 
 export const ToolIdSchema = z.enum(['tablet', 'laptop', 'certifier', 'label-maker']);
 export type ToolId = z.infer<typeof ToolIdSchema>;
+
+/** An open terminal session (mirrors the engine's CliSession). */
+export const TerminalSchema = z.strictObject({
+  device: z.string(),
+  kind: z.enum(['switch', 'linux']),
+  mode: z.enum(['user', 'exec', 'config', 'config-if']),
+  iface: z.string().nullable(),
+  closed: z.boolean(),
+});
 
 export const GameStateSchema = z.strictObject({
   v: z.literal(1),
@@ -39,5 +49,15 @@ export const GameStateSchema = z.strictObject({
   nav: z.array(NavLevelSchema).min(1),
   /** How many evidence entries have been written to storage. */
   evidenceWritten: z.number().int().min(0),
+  /** The mission attempt in progress, or null in free play. */
+  run: RunStateSchema.nullable().default(null),
+  /** Open terminal sessions, by device. */
+  terminals: z.record(z.string(), TerminalSchema).default({}),
+  /** Commands typed, newest last (the phone's history list). */
+  history: z.array(z.string()).max(50).default([]),
+  /** Where the certifier's two units are plugged in (panel ports), if anywhere. */
+  certifier: z
+    .strictObject({ main: z.string().nullable(), remote: z.string().nullable() })
+    .default({ main: null, remote: null }),
 });
 export type GameState = z.infer<typeof GameStateSchema>;

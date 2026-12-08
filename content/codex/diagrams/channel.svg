@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 220" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">Permanent link and channel</title>
+  <desc id="d">A server connects by a patch lead to a patch panel in rack A02. The permanent link runs through the overhead tray to a patch panel in rack A01, and a second patch lead connects that panel to the switch. The permanent link is panel to panel, up to 90 metres. The channel is device to device, leads included, up to 100 metres.</desc>
+  <rect x="10" y="130" width="80" height="30" fill="#94a3b8" stroke="#334155"/>
+  <text x="50" y="149" text-anchor="middle" fill="#0f172a">srv-02</text>
+  <rect x="140" y="60" width="80" height="24" fill="#cbd5e1" stroke="#334155"/>
+  <text x="180" y="76" text-anchor="middle" fill="#0f172a">A02-PP1</text>
+  <rect x="340" y="60" width="80" height="24" fill="#cbd5e1" stroke="#334155"/>
+  <text x="380" y="76" text-anchor="middle" fill="#0f172a">A01-PP1</text>
+  <rect x="470" y="130" width="80" height="30" fill="#94a3b8" stroke="#334155"/>
+  <text x="510" y="149" text-anchor="middle" fill="#0f172a">A01-SW1</text>
+  <path d="M90 145 C120 145 120 84 150 84" fill="none" stroke="#0891b2" stroke-width="3"/>
+  <text x="96" y="110" fill="#0e7490">lead</text>
+  <path d="M180 60 V30 H380 V60" fill="none" stroke="#475569" stroke-width="4"/>
+  <text x="280" y="24" text-anchor="middle" fill="#334155">overhead tray</text>
+  <path d="M410 84 C440 84 440 145 470 145" fill="none" stroke="#0891b2" stroke-width="3"/>
+  <text x="440" y="110" fill="#0e7490">lead</text>
+  <path d="M180 100 V108 H380 V100" fill="none" stroke="#7c3aed" stroke-width="2"/>
+  <text x="280" y="124" text-anchor="middle" fill="#6d28d9">permanent link: panel to panel, up to 90 m</text>
+  <path d="M50 172 V182 H510 V172" fill="none" stroke="#16a34a" stroke-width="2"/>
+  <text x="280" y="200" text-anchor="middle" fill="#15803d">channel: device to device, leads included, up to 100 m</text>
+</svg>

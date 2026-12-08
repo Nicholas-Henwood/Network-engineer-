@@ -39,6 +39,8 @@ export interface ContentBundle {
   missions: unknown[];
   quiz: unknown[];
   codex: CompiledCodex[];
+  /** Names of the codex diagram files (`channel` for diagrams/channel.svg). */
+  diagrams?: readonly string[];
 }
 
 export interface ValidatedContent {
@@ -60,6 +62,12 @@ function scenarioDevices(ops: SetupOp[]): Map<string, string> {
   const devices = new Map<string, string>();
   for (const op of ops) if (op.op === 'device') devices.set(op.id, op.model);
   return devices;
+}
+
+function scenarioCables(ops: SetupOp[]): Set<string> {
+  const cables = new Set<string>();
+  for (const op of ops) if (op.op === 'cable' && op.id) cables.add(op.id);
+  return cables;
 }
 
 function checkPortRef(
@@ -87,6 +95,7 @@ function checkOps(
   site: Site,
   catalogue: Catalogue,
   devices: Map<string, string>,
+  cables: Set<string>,
   where: string,
   issues: string[],
 ): void {
@@ -106,8 +115,17 @@ function checkOps(
     } else if (op.op === 'permanentLink') {
       checkPortRef(op.a, devices, catalogue, where, issues);
       checkPortRef(op.b, devices, catalogue, where, issues);
+    } else if (op.op === 'move') {
+      if (!devices.has(op.device)) issues.push(`${where}: move of unknown device "${op.device}"`);
+      if (op.location.kind !== 'store' && !site.layout.racks[op.location.rack]) {
+        issues.push(`${where}: unknown rack "${op.location.rack}"`);
+      }
+    } else if (op.op === 'fault') {
+      if (!cables.has(op.cable)) issues.push(`${where}: fault on unknown cable "${op.cable}"`);
     } else if (op.on.kind === 'device' && !devices.has(op.on.device)) {
       issues.push(`${where}: label on unknown device "${op.on.device}"`);
+    } else if (op.on.kind === 'cable-end' && !cables.has(op.on.cable)) {
+      issues.push(`${where}: label on unknown cable "${op.on.cable}"`);
     }
   }
 }
@@ -172,6 +190,9 @@ export function validateContent(bundle: ContentBundle): {
     for (const o of c.frontMatter.objectives) {
       if (!objectiveIds.has(o)) issues.push(`codex ${c.frontMatter.id}: unknown objective ${o}`);
     }
+    const diagram = c.frontMatter.diagram;
+    if (diagram !== undefined && bundle.diagrams && !bundle.diagrams.includes(diagram))
+      issues.push(`codex ${c.frontMatter.id}: unknown diagram "${diagram}"`);
   }
   const quizIds = new Set<string>();
   for (const q of quiz) {
@@ -183,7 +204,7 @@ export function validateContent(bundle: ContentBundle): {
 
   for (const site of sites) {
     const devices = scenarioDevices(site.base);
-    checkOps(site.base, site, cat, devices, `site ${site.id}`, issues);
+    checkOps(site.base, site, cat, devices, scenarioCables(site.base), `site ${site.id}`, issues);
     for (const m of site.stock)
       if (!cat.cables[m]) issues.push(`site ${site.id}: unknown stock item "${m}"`);
     for (const r of site.lockedRacks)
@@ -212,21 +233,33 @@ export function validateContent(bundle: ContentBundle): {
     }
     const ops = [...site.base, ...m.scenario.setup];
     const devices = scenarioDevices(ops);
-    checkOps(m.scenario.setup, site, cat, devices, where, issues);
+    checkOps(m.scenario.setup, site, cat, devices, scenarioCables(ops), where, issues);
     const checkIds = new Set<string>();
     for (const c of m.checks) {
       if (checkIds.has(c.id)) issues.push(`${where}: duplicate check id "${c.id}"`);
       checkIds.add(c.id);
       const cw = `${where} check ${c.id}`;
-      if ('device' in c && !devices.has(c.device))
+      if ('device' in c && c.device !== undefined && !devices.has(c.device))
         issues.push(`${cw}: unknown device "${c.device}"`);
       if ('rack' in c && !site.layout.racks[c.rack]) issues.push(`${cw}: unknown rack "${c.rack}"`);
       for (const key of ['port', 'a', 'b'] as const) {
         if (key in c)
           checkPortRef((c as Record<string, unknown>)[key] as string, devices, cat, cw, issues);
       }
-      if (c.type === 'pingSucceeds' && !devices.has(c.from))
-        issues.push(`${cw}: unknown device "${c.from}"`);
+      if (c.type === 'pingSucceeds') {
+        if (!devices.has(c.from)) issues.push(`${cw}: unknown device "${c.from}"`);
+        if (!/^\d+\.\d+\.\d+\.\d+$/.test(c.to) && !devices.has(c.to))
+          issues.push(`${cw}: unknown ping target "${c.to}"`);
+      }
+      if (c.type === 'methodBefore') {
+        for (const pattern of [...c.evidence, c.before]) {
+          try {
+            new RegExp(pattern);
+          } catch {
+            issues.push(`${cw}: bad pattern "${pattern}"`);
+          }
+        }
+      }
     }
   }
 

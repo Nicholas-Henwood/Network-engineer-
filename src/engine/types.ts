@@ -137,8 +137,8 @@ export interface PortState {
   adminUp: boolean;
   description: string;
   counters: Counters;
-  /** Engine clock time of the last `clear counters`. */
-  clearedAt: number;
+  /** Engine clock time of the last `clear counters`, or null if never cleared. */
+  clearedAt: number | null;
 }
 
 export interface HostIp {

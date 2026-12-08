@@ -13,6 +13,8 @@ import { emptySave, type Active, type Progress, type Save, type Settings } from 
 import type { SaveStorage } from '../save/storage';
 import { anchorOf, anchorOfStack, flipped, ROOT, type NavLevel } from './nav';
 import { GameSession, type ActionResult, type SessionSnapshot } from './session';
+import { missionContext, startMission as newMissionSession } from './missions';
+import type { Score } from '../curriculum/runner';
 import type { GameState } from './state';
 
 export type Screen = 'title' | 'settings' | 'game';
@@ -49,11 +51,22 @@ export interface GameStoreState {
   /** Asking which way a device should face before mounting it. */
   mountPrompt: { rack: string; u: number } | null;
   bootError: string | null;
+  /** The act whose export reminder should be shown now, if any. */
+  exportReminder: number | null;
 }
 
 export interface GameStoreActions {
   boot(): Promise<void>;
   startFreePlay(): void;
+  /** Start a fresh attempt at a mission. */
+  startMission(id: string): boolean;
+  /** Close the quiz, score the attempt and record it in progress. */
+  finishMission(): ActionResult<Score>;
+  /** Leave a finished (or abandoned) attempt: nothing left to continue. */
+  endAttempt(): Promise<void>;
+  /** Move the world clock on (called by the UI's timer while playing). */
+  tick(ms: number): void;
+  dismissExportReminder(): void;
   continueGame(): Promise<void>;
   exitToTitle(): void;
   openSettings(): void;
@@ -91,6 +104,8 @@ export interface StoreDeps {
   win?: ConstructorParameters<typeof Autosave>[0]['win'];
   doc?: ConstructorParameters<typeof Autosave>[0]['doc'];
   autosaveDelayMs?: number;
+  /** Ask the browser to keep our storage (navigator.storage.persist). */
+  requestPersist?: () => Promise<boolean>;
 }
 
 const FREE_PLAY = 'free-play';
@@ -133,7 +148,7 @@ export function createGameStore(deps: StoreDeps) {
         const active: Active = {
           missionId: s.active.missionId,
           attemptId: s.active.attemptId,
-          phase: 'do',
+          phase: s.session.phase ?? 'do',
           startedAt: s.active.startedAt,
           elapsedMs: Math.max(0, now() - s.active.startedAt),
           engine: snap.engine as unknown as Active['engine'],
@@ -192,6 +207,7 @@ export function createGameStore(deps: StoreDeps) {
       toast: null,
       mountPrompt: null,
       bootError: null,
+      exportReminder: null,
 
       async boot() {
         try {
@@ -227,6 +243,95 @@ export function createGameStore(deps: StoreDeps) {
         attach(session, meta, [ROOT]);
       },
 
+      startMission(id) {
+        const prev = get().progress.missions[id];
+        const attempts = (prev?.attempts ?? 0) + 1;
+        const session = newMissionSession(id, { now, onChange: changed }, attempts);
+        if (!session) return false;
+        const meta: ActiveMeta = {
+          missionId: id,
+          attemptId: `att-${id}-${now().toString(36)}`,
+          startedAt: now(),
+        };
+        set((s) => ({
+          progress: {
+            ...s.progress,
+            missions: {
+              ...s.progress.missions,
+              [id]: { best: 0, mastered: false, completed: false, ...prev, attempts },
+            },
+          },
+        }));
+        attach(session, meta, [ROOT]);
+        return true;
+      },
+
+      finishMission() {
+        const r = get().run((s) => s.finishMission());
+        const id = get().active?.missionId;
+        if (!r.ok || !id) return r;
+        const score = r.value;
+        set((s) => {
+          const prev = s.progress.missions[id];
+          return {
+            progress: {
+              ...s.progress,
+              missions: {
+                ...s.progress.missions,
+                [id]: {
+                  attempts: prev?.attempts ?? 1,
+                  best: Math.max(prev?.best ?? 0, score.total),
+                  mastered: (prev?.mastered ?? false) || score.mastered,
+                  completed: true,
+                },
+              },
+            },
+          };
+        });
+        const { progress } = get();
+        // After the first finished mission, ask the browser to keep our storage.
+        if (!progress.persistRequested && deps.requestPersist) {
+          set({ progress: { ...progress, persistRequested: true } });
+          void deps.requestPersist().catch(() => false);
+        }
+        // At the end of an act, remind the player (once) to export their evidence.
+        const act = missionContext(id)?.mission.act;
+        const actMissions = content.missions.filter((m) => m.act === act).map((m) => m.id);
+        const p = get().progress;
+        if (
+          act !== undefined &&
+          actMissions.every((m) => p.missions[m]?.completed) &&
+          !p.exportRemindedActs.includes(act)
+        ) {
+          set({
+            exportReminder: act,
+            progress: { ...p, exportRemindedActs: [...p.exportRemindedActs, act] },
+          });
+        }
+        autosave.schedule();
+        return r;
+      },
+
+      async endAttempt() {
+        await autosave.flush();
+        set({ session: null, active: null, saved: null, screen: 'title', toast: null });
+        const save = currentSave();
+        await deps.storage.writeSave(save);
+      },
+
+      tick(ms) {
+        const { session, screen } = get();
+        if (!session || screen !== 'game') return;
+        const phase = session.phase;
+        if (phase !== null && phase !== 'do' && phase !== 'verify') return;
+        session.tick(ms);
+        set((s) => ({ rev: s.rev + 1 }));
+      },
+
+      dismissExportReminder() {
+        set({ exportReminder: null });
+      },
+
       async continueGame() {
         const raw = await deps.storage.loadSave();
         const save = migrate(raw);
@@ -235,10 +340,17 @@ export function createGameStore(deps: StoreDeps) {
           engine: save.active.engine as unknown as SessionSnapshot['engine'],
           game: save.active.game as unknown as GameState,
         };
-        const session = GameSession.restore(content.sites[0]!, content.catalogue, snap, {
-          now,
-          onChange: changed,
-        });
+        const mission = missionContext(save.active.missionId);
+        const site =
+          content.sites.find((x) => x.id === mission?.mission.scenario.site) ?? content.sites[0]!;
+        const evidence = mission ? await deps.storage.loadEvidence(save.active.attemptId) : [];
+        const session = GameSession.restore(
+          site,
+          content.catalogue,
+          snap,
+          { now, onChange: changed },
+          { ...(mission ? { mission } : {}), evidence },
+        );
         session.log('phase', 'resume');
         const meta: ActiveMeta = {
           missionId: save.active.missionId,
