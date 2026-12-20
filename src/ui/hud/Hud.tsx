@@ -44,7 +44,7 @@ function TopBar() {
             return (
               <li
                 key={i}
-                className={`flex items-center gap-1 ${last ? 'shrink-0' : 'min-w-0 shrink'}`}
+                className={`items-center gap-1 ${last ? 'flex shrink-0' : 'hidden min-w-0 shrink min-[520px]:flex'}`}
               >
                 {i > 0 && (
                   <span aria-hidden="true" className="shrink-0 text-slate-500">
@@ -387,14 +387,14 @@ function HandAndCart() {
           )}
         </div>
       )}
-      <div className="pointer-events-auto flex items-center gap-2">
+      <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2">
         <div
-          className="panel flex min-h-11 items-center gap-2 py-1.5 text-sm"
+          className="panel flex min-h-11 min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5 text-sm"
           data-testid="hand"
           aria-live="polite"
         >
           <span className="text-xs uppercase tracking-wide text-slate-400">{t('hud.hand')}</span>
-          <span className="max-w-[12rem] truncate font-medium" data-testid="hand-item">
+          <span className="min-w-0 max-w-[12rem] truncate font-medium" data-testid="hand-item">
             {hand ? heldName(hand, session, t) : t('hud.handEmpty')}
           </span>
           {hand && hand.kind !== 'cable-end' && cartHere && (

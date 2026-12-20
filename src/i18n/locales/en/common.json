@@ -195,7 +195,8 @@
     "certifierPlaced": "Certifier unit plugged in.",
     "certifierCollected": "Certifier unit back on your belt.",
     "discarded": "Lead thrown away in the faulty-items bin.",
-    "verified": "Work checked."
+    "verified": "Work checked.",
+    "leadFree": "Both ends are out: the whole lead is in your hand."
   },
   "reason": {
     "unknown-device": "That device isn't here.",

@@ -39,6 +39,19 @@ interface Hook {
   port(ref: string): { plug: { cable: string; end: string } | null } | undefined;
   cartAt(): string | null;
   info(): unknown;
+  phase(): string | null;
+  run(): {
+    phase: string;
+    results: { id: string; pass: boolean; why?: string }[] | null;
+    quiz: { items: string[]; answers: Record<string, string> };
+    score: { total: number; mastered: boolean } | null;
+  } | null;
+  certifier(): { main: string | null; remote: string | null } | null;
+  labelsOn(kind: 'device' | 'cable-end', id: string, end?: 'a' | 'b'): string[];
+  cableAt(ref: string): string | null;
+  progress(): { missions: Record<string, { completed: boolean; best: number }> };
+  commands(): string[];
+  tests(): { kind: string; pass: boolean; reason: string }[];
 }
 
 declare global {

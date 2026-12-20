@@ -66,7 +66,11 @@ export function ToolPanel() {
       className={`panel pointer-events-auto absolute z-40 flex flex-col ${
         portrait
           ? 'inset-x-0 bottom-0 h-[62vh] rounded-b-none'
-          : 'bottom-[60px] right-2 top-[56px] w-[min(26rem,calc(100%-5rem))]'
+          : `bottom-[60px] right-2 top-[56px] ${
+              tool === 'laptop'
+                ? 'w-[min(44rem,calc(100%-5rem))]'
+                : 'w-[min(26rem,calc(100%-5rem))]'
+            }`
       }`}
       style={portrait ? { paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' } : undefined}
       onPointerDown={(e) => {

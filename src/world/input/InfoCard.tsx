@@ -185,7 +185,12 @@ export function InfoCard() {
       aria-label={title}
       data-testid="info-card"
       className="absolute z-20 overflow-y-auto rounded-xl border border-white/15 bg-slate-900/95 p-3 text-sm text-slate-100 shadow-xl"
-      style={{ left: x, top: y, width: CARD_W, maxHeight: Math.max(160, rig.vp.h - y - 8) }}
+      style={{
+        left: x,
+        top: y,
+        width: CARD_W,
+        maxHeight: Math.max(160, rig.vp.h - rig.vp.insetBottom - y - 4),
+      }}
       onPointerDown={(e) => {
         e.stopPropagation();
       }}
@@ -211,7 +216,7 @@ export function InfoCard() {
             {a.label}
           </button>
         ))}
-        <button type="button" className="btn" onClick={close}>
+        <button type="button" className="btn" data-action="close" onClick={close}>
           {t('info.close')}
         </button>
       </div>

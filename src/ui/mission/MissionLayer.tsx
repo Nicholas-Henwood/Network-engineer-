@@ -9,7 +9,7 @@ import { useStore } from 'zustand';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { castName } from '../../../content/cast/names';
-import { coreComplete } from '../../curriculum/runner';
+import { coreComplete, optionOrder } from '../../curriculum/runner';
 import type { GameSession, MissionContext } from '../../game/session';
 import type { RunState } from '../../curriculum/runner';
 import { codexEntry } from '../../game/codex';
@@ -195,7 +195,7 @@ function Quiz({ m, run }: { m: MissionContext; run: RunState }) {
             </p>
             <p className="font-medium text-white">{q.prompt}</p>
             <div className="flex flex-col gap-1.5" role="group" aria-label={q.prompt}>
-              {q.options.map((o) => {
+              {optionOrder(run, q).map((o) => {
                 const chosen = given === o.id;
                 const tone =
                   given === undefined

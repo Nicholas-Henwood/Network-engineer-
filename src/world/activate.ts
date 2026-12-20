@@ -98,6 +98,12 @@ export function activate(t: Target, env: ActivateEnv): void {
       const hand = session.hand;
       if (hand?.kind === 'lead') {
         store.getState().run((g) => g.plug(a.port), 'ok.pluggedFirst');
+      } else if (
+        hand?.kind === 'cable-end' &&
+        session.engine.port(a.port)?.plug?.cable === hand.cable
+      ) {
+        // The other end of the lead in hand: pull it out too, so the whole lead is free.
+        store.getState().run((g) => g.unplug(a.port), 'ok.leadFree');
       } else if (hand?.kind === 'cable-end') {
         store.getState().run((g) => g.plug(a.port), 'ok.pluggedSecond');
       } else {

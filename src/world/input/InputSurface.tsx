@@ -266,9 +266,18 @@ export function InputSurface({ minPx }: { minPx: number }) {
       const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
       rig.zoomAt(factor, p.x, p.y);
     };
+    // The view handles touch through pointer events. Cancelling touchend stops the browser's
+    // compatibility click, which would otherwise land on whatever a tap just opened under the
+    // finger (a "ghost click" on the mount prompt's buttons, say).
+    const onTouchEnd = (e: TouchEvent) => {
+      // Only touches on the view itself: cards and buttons inside it still need their clicks.
+      if (e.cancelable && e.target === el) e.preventDefault();
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchend', onTouchEnd);
     };
   }, []);
 

@@ -58,6 +58,18 @@ export function pickQuiz(mission: Mission, attemptSeed: number): string[] {
   return mission.quiz.filter((id) => chosen.has(id));
 }
 
+/**
+ * The order an item's options are shown in. Content lists the answer anywhere (often first);
+ * the screen shuffles them, the same way every time for one attempt.
+ */
+export function optionOrder(run: RunState, item: QuizItem): QuizItem['options'] {
+  const key = `${run.mission}:${run.quiz.items.join(',')}:${item.id}`;
+  return [...item.options]
+    .map((o) => ({ o, k: hash32(`${key}:${o.id}`) }))
+    .sort((a, b) => a.k - b.k || a.o.id.localeCompare(b.o.id))
+    .map((x) => x.o);
+}
+
 export function newRun(mission: Mission, attemptSeed: number): RunState {
   return {
     mission: mission.id,

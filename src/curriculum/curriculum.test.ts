@@ -27,6 +27,7 @@ import {
   finish,
   hintCost,
   newRun,
+  optionOrder,
   pickQuiz,
   takeHint,
   toQuiz,
@@ -370,5 +371,22 @@ describe('mission runner', () => {
     expect(coreComplete(run, mission)).toBe(true);
     expect(Object.values(failures(failed)).every((w) => w === 'open')).toBe(true);
     expect(failures(run)).toEqual({});
+  });
+});
+
+describe('quiz option order', () => {
+  it('shuffles options the same way for one attempt, and not always answer-first', () => {
+    const q = QuizItemSchema.parse(sampleQuiz[0]);
+    const m = MissionSchema.parse(sampleMission);
+    const run = newRun(m, 1);
+    const once = optionOrder(run, q).map((o) => o.id);
+    expect(optionOrder(run, q).map((o) => o.id)).toEqual(once);
+    expect([...once].sort()).toEqual(q.options.map((o) => o.id).sort());
+    const firsts = new Set(
+      ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'].map(
+        (mission) => optionOrder({ ...run, mission }, q)[0]?.id,
+      ),
+    );
+    expect(firsts.size).toBeGreaterThan(1);
   });
 });

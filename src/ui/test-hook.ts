@@ -36,6 +36,32 @@ export function installTestHook(): void {
     port: (ref: string) => clone(gameStore.getState().session?.engine.port(ref)),
     cartAt: () => gameStore.getState().session?.state.cart.at ?? null,
     info: () => clone(worldUi.getState().info),
+    phase: () => gameStore.getState().session?.phase ?? null,
+    run: () => clone(gameStore.getState().session?.run ?? null),
+    certifier: () => clone(gameStore.getState().session?.state.certifier ?? null),
+    labelsOn: (kind: 'device' | 'cable-end', id: string, end?: 'a' | 'b') =>
+      clone(
+        gameStore
+          .getState()
+          .session?.engine.labelsOn(
+            kind === 'device' ? { kind, device: id } : { kind, cable: id, end: end ?? 'a' },
+          ) ?? [],
+      ),
+    cableAt: (ref: string) => gameStore.getState().session?.engine.port(ref)?.plug?.cable ?? null,
+    progress: () => clone(gameStore.getState().progress),
+    commands: () =>
+      gameStore
+        .getState()
+        .session?.evidence.filter((e) => e.kind === 'command')
+        .map((e) => e.what) ?? [],
+    tests: () =>
+      clone(
+        gameStore.getState().session?.engine.state.tests.map((t) => ({
+          kind: t.kind,
+          pass: t.pass,
+          reason: t.reason,
+        })) ?? [],
+      ),
   });
   Object.defineProperty(window, '__coldAisle', {
     value: hook,

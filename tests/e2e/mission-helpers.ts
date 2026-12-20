@@ -1,0 +1,266 @@
+/**
+ * Mission helpers for the Phase 1 end-to-end runs: start a mission from the title screen, work
+ * the tools, check the work and take the quiz, all with real taps, clicks and keys.
+ */
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { act1Quiz } from '../../content/quiz/act-1';
+import {
+  centreOf,
+  hook,
+  isTouch,
+  longPress,
+  openCart,
+  settle,
+  shot,
+  tapControl,
+  tapTarget,
+  zoomUntilActive,
+} from './helpers';
+
+export const SHOTS = 'phase-1';
+
+export async function phaseShot(page: Page, info: TestInfo, name: string): Promise<void> {
+  await shot(page, info, name, SHOTS);
+}
+
+/** From the title screen into the hands-on part of a mission. */
+export async function startMission(page: Page, info: TestInfo, id: string): Promise<void> {
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  await tapControl(page, info, `mission-${id}`);
+  if (
+    await page
+      .getByTestId('replace-warning')
+      .isVisible()
+      .catch(() => false)
+  )
+    await tapControl(page, info, 'replace-yes');
+  await expect(page.getByTestId('mission-briefing')).toBeVisible();
+  await phaseShot(page, info, `${id}-1-briefing`);
+  await tapControl(page, info, 'mission-next');
+  await expect(page.getByTestId('mission-learn')).toBeVisible();
+  await phaseShot(page, info, `${id}-2-learn`);
+  await tapControl(page, info, 'mission-next');
+  await expect.poll(() => hook(page, 'phase')).toBe('do');
+  await settle(page);
+}
+
+export async function openTool(page: Page, info: TestInfo, tool: string): Promise<void> {
+  if (!(await page.getByTestId(`panel-${tool}`).isVisible()))
+    await tapControl(page, info, `tool-${tool}`);
+  await expect(page.getByTestId(`panel-${tool}`)).toBeVisible();
+}
+
+export async function closeTool(page: Page, info: TestInfo): Promise<void> {
+  if (await page.getByTestId('tool-close').isVisible()) await tapControl(page, info, 'tool-close');
+}
+
+/** Open a target's info card: hover with a mouse, long-press on a phone. */
+export async function openInfo(page: Page, info: TestInfo, id: string): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    const t = await zoomUntilActive(page, info, id);
+    const c = centreOf(t);
+    const box = await page.getByTestId('input-surface').boundingBox();
+    if (isTouch(info)) await longPress(page, c.x, c.y);
+    else {
+      await page.mouse.move((box?.x ?? 0) + c.x + 3, (box?.y ?? 0) + c.y + 3);
+      await page.mouse.move((box?.x ?? 0) + c.x, (box?.y ?? 0) + c.y);
+    }
+    const ok = await page
+      .getByTestId('info-card')
+      .waitFor({ state: 'visible', timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
+    if (ok) return;
+  }
+  throw new Error(`No info card for ${id}`);
+}
+
+/** Press an action on the open info card. */
+export async function infoAction(page: Page, info: TestInfo, action: string): Promise<void> {
+  const el = page.getByTestId('info-card').locator(`[data-action="${action}"]`);
+  await expect(el).toBeVisible();
+  if (isTouch(info)) await el.tap();
+  else await el.click();
+  await expect(page.getByTestId('info-card')).toBeHidden();
+}
+
+/** Choose an option in a <select> the way the device would (it is a native control). */
+export async function choose(page: Page, testId: string, value: string): Promise<void> {
+  await page.getByTestId(testId).selectOption(value);
+}
+
+/** Tablet → Check my work. Returns the failing checks. */
+export async function verify(page: Page, info: TestInfo): Promise<Record<string, string>> {
+  await openTool(page, info, 'tablet');
+  await tapControl(page, info, 'tablet-tab-job');
+  await tapControl(page, info, 'verify');
+  await expect(page.getByTestId('mission-verify')).toBeVisible();
+  const run = await hook(page, 'run');
+  const out: Record<string, string> = {};
+  for (const r of run?.results ?? []) if (!r.pass) out[r.id] = r.why ?? '?';
+  return out;
+}
+
+/** From the results screen: the quiz, answered correctly, then the debrief. */
+export async function quizAndDebrief(page: Page, info: TestInfo, id: string): Promise<number> {
+  await phaseShot(page, info, `${id}-7-verified`);
+  await tapControl(page, info, 'to-quiz');
+  await expect(page.getByTestId('mission-quiz')).toBeVisible();
+  const run = await hook(page, 'run');
+  for (const item of run?.quiz.items ?? []) {
+    const q = act1Quiz.find((x) => x.id === item);
+    if (!q) throw new Error(`unknown quiz item ${item}`);
+    const opt = page.getByTestId(`quiz-${item}-${q.answer}`);
+    await opt.scrollIntoViewIfNeeded();
+    if (isTouch(info)) await opt.tap();
+    else await opt.click();
+    await expect(page.getByTestId(`quiz-${item}-feedback`)).toBeVisible();
+  }
+  await phaseShot(page, info, `${id}-8-quiz`);
+  const finish = page.getByTestId('quiz-finish');
+  await finish.scrollIntoViewIfNeeded();
+  if (isTouch(info)) await finish.tap();
+  else await finish.click();
+  await expect(page.getByTestId('mission-debrief')).toBeVisible();
+  if (
+    await page
+      .getByTestId('export-reminder')
+      .isVisible()
+      .catch(() => false)
+  )
+    await tapControl(page, info, 'export-later');
+  await phaseShot(page, info, `${id}-9-debrief`);
+  return (await hook(page, 'run'))?.score?.total ?? -1;
+}
+
+/** Import a save file through the title screen that marks missions as finished. */
+export async function importProgress(page: Page, done: string[]): Promise<void> {
+  const missions = Object.fromEntries(
+    done.map((id) => [id, { best: 90, mastered: true, completed: true, attempts: 1 }]),
+  );
+  const file = {
+    format: 'cold-aisle-save',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    game: { name: 'Cold Aisle', build: 'e2e' },
+    save: {
+      schemaVersion: 1,
+      savedAt: Date.now(),
+      settings: {},
+      progress: { missions, persistRequested: true, exportRemindedActs: [] },
+      active: null,
+    },
+    evidence: {},
+  };
+  await page.getByTestId('import-file').setInputFiles({
+    name: 'progress.coldaisle.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  for (const id of done) {
+    await expect(page.getByTestId(`mission-${id}`)).toHaveAttribute('data-status', 'mastered');
+  }
+}
+
+/** Back out to the whole rack (the reset-view button), as a player does before moving on. */
+export async function resetView(page: Page, info: TestInfo): Promise<void> {
+  await tapControl(page, info, 'hud-reset');
+  await settle(page);
+}
+
+/** Tap a port with empty hands (opens its card), then press an action on the card. */
+export async function portAction(
+  page: Page,
+  info: TestInfo,
+  port: string,
+  action: string,
+): Promise<void> {
+  await resetView(page, info);
+  await tapTarget(page, info, `port:${port}`);
+  await expect(page.getByTestId('info-card')).toBeVisible();
+  await infoAction(page, info, action);
+}
+
+/** Plug a fresh lead from the cart's stock between two ports (tap, tap). */
+export async function patch(
+  page: Page,
+  info: TestInfo,
+  model: string,
+  a: string,
+  b: string,
+  certify = false,
+): Promise<void> {
+  await openCart(page, info);
+  if (await page.getByTestId('bring-cart').isVisible()) {
+    await tapControl(page, info, 'bring-cart');
+    await openCart(page, info);
+  }
+  await tapControl(page, info, `stock-${model}`);
+  if (certify) {
+    // Test the new lead before it goes in.
+    await openTool(page, info, 'certifier');
+    await tapControl(page, info, 'certifier-test-lead');
+    await expect.poll(async () => (await hook(page, 'tests')).at(-1)?.pass).toBe(true);
+    await closeTool(page, info);
+  }
+  await resetView(page, info);
+  await tapTarget(page, info, `port:${a}`);
+  await resetView(page, info);
+  await tapTarget(page, info, `port:${b}`);
+  await expect.poll(() => hook(page, 'hand')).toBeNull();
+}
+
+/** Print a lead label for two ports, `copies` times. */
+export async function printLeadLabel(
+  page: Page,
+  info: TestInfo,
+  ends: [
+    { rack: string; device: string; port: string },
+    { rack: string; device: string; port: string },
+  ],
+  expected: string,
+  copies = 2,
+): Promise<void> {
+  await openTool(page, info, 'label-maker');
+  await tapControl(page, info, 'label-mode-lead');
+  for (const [i, e] of ends.entries()) {
+    await choose(page, `label-end${i + 1}-rack`, e.rack);
+    await choose(page, `label-end${i + 1}-device`, e.device);
+    await choose(page, `label-end${i + 1}-port`, e.port);
+  }
+  await expect(page.getByTestId('label-text')).toHaveValue(expected);
+  for (let c = 0; c < copies; c++) await tapControl(page, info, 'label-print');
+  await closeTool(page, info);
+}
+
+/**
+ * Run a command in the laptop's terminal. Desktop: typed into xterm. Phones: built from the
+ * quick buttons and chips where possible, so the on-screen keyboard isn't needed.
+ */
+export async function command(
+  page: Page,
+  info: TestInfo,
+  device: string,
+  line: string,
+  chips?: string[],
+): Promise<void> {
+  const before = (await hook(page, 'commands')).length;
+  await openTool(page, info, 'laptop');
+  await tapControl(page, info, `term-host-${device}`);
+  if (!isTouch(info)) {
+    const term = page.getByTestId('xterm');
+    await expect(term).toBeVisible();
+    await term.click();
+    await page.keyboard.type(line);
+    await page.keyboard.press('Enter');
+  } else {
+    await expect(page.getByTestId('term-input')).toBeVisible();
+    if (chips) {
+      for (const c of chips) await tapControl(page, info, `chip-${c}`);
+    } else {
+      await page.getByTestId('term-input').fill(line);
+    }
+    await tapControl(page, info, 'term-run');
+  }
+  await expect.poll(async () => (await hook(page, 'commands')).length).toBeGreaterThan(before);
+}
