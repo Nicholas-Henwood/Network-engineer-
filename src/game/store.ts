@@ -46,6 +46,11 @@ export interface GameStoreState {
   session: GameSession | null;
   /** Bumps on every change to the session, so views know to re-read it. */
   rev: number;
+  /**
+   * Bumped on each world-clock tick. Counters and tables move on a tick, but nothing the 3D
+   * scene draws does, so the scene redraws on `rev` only.
+   */
+  clock: number;
   nav: NavLevel[];
   toast: Toast | null;
   /** Asking which way a device should face before mounting it. */
@@ -114,7 +119,11 @@ export function freePlaySession(now: () => number, onChange: () => void): GameSe
   return GameSession.start(
     content.sites[0]!,
     content.catalogue,
-    { seed: 1, cartRails: ['kx-rails-2u'], belt: ['tablet', 'label-maker'] },
+    {
+      seed: 1,
+      cartRails: ['kx-rails-2u'],
+      belt: ['tablet', 'laptop', 'certifier', 'label-maker'],
+    },
     { now, onChange },
   );
 }
@@ -203,6 +212,7 @@ export function createGameStore(deps: StoreDeps) {
       active: null,
       session: null,
       rev: 0,
+      clock: 0,
       nav: [ROOT],
       toast: null,
       mountPrompt: null,
@@ -325,7 +335,7 @@ export function createGameStore(deps: StoreDeps) {
         const phase = session.phase;
         if (phase !== null && phase !== 'do' && phase !== 'verify') return;
         session.tick(ms);
-        set((s) => ({ rev: s.rev + 1 }));
+        set((s) => ({ clock: s.clock + 1 }));
       },
 
       dismissExportReminder() {

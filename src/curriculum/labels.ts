@@ -40,6 +40,29 @@ function u2(u: number): string {
   return String(u).padStart(2, '0');
 }
 
+/** A port's name in the scheme, from its parts: `composePortId('A02', 20, 'ETH0')`. */
+export function composePortId(rack: string, u: number, portLabel: string): string {
+  return normaliseLabel(`${rack}-U${u2(u)}-${portLabel}`);
+}
+
+/** A device label from its parts: `composeDeviceLabel('A02', 20, 'srv-02')`. */
+export function composeDeviceLabel(rack: string, u: number, hostname: string): string {
+  return normaliseLabel(`${rack}-U${u2(u)} ${hostname}`);
+}
+
+/**
+ * Which kind of label a text is shaped like, or null if it breaks the scheme. The label maker
+ * uses this to flag a label before it is printed; it says nothing about whether the label
+ * names the right place.
+ */
+export function labelShape(text: string): 'device' | 'cable' | null {
+  const t = normaliseLabel(text);
+  if (DEVICE_LABEL.test(t)) return 'device';
+  const parts = t.split(' / ');
+  if (parts.length === 2 && parts.every((p) => PORT_ID.test(p))) return 'cable';
+  return null;
+}
+
 /** Rack and lowest U of a rack-mounted device. */
 function placeOf(engine: Engine, deviceId: string): { rack: string; u: number } | null {
   const loc = engine.device(deviceId)?.location;

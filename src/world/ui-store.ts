@@ -6,6 +6,7 @@ import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import { CameraRig } from './camera/rig';
 import type { ScreenTarget } from './targets/layout';
+import type { ToolId } from '../game/state';
 
 export interface DragLine {
   fromId: string;
@@ -19,6 +20,8 @@ export interface WorldUi {
   /** Info card for a target, anchored at a screen point. */
   info: { id: string; x: number; y: number } | null;
   panel: 'cart' | 'shelf' | null;
+  /** The tool panel open beside the view (tablet, laptop, certifier, label maker). */
+  tool: ToolId | null;
   hoverId: string | null;
   focusId: string | null;
   drag: DragLine | null;
@@ -30,6 +33,7 @@ export interface WorldUi {
 export const worldUi = createStore<WorldUi>()(() => ({
   info: null,
   panel: null,
+  tool: null,
   hoverId: null,
   focusId: null,
   drag: null,

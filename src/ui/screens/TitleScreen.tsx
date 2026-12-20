@@ -3,6 +3,113 @@ import { useT } from '../../i18n';
 import { looksLikePrivateWindow } from '../../save/persistence';
 import { gameStore, useGame } from '../hooks';
 import { useInstallPrompt } from '../../pwa/install';
+import { MISSIONS } from '../../game/missions';
+import { missionCards, type MissionCard } from '../../game/progress';
+import type { Translate } from '../../i18n';
+
+function missionTitle(id: string, t: Translate): string {
+  const m = MISSIONS.find((x) => x.id === id);
+  return m ? `${m.id} ${m.title}` : t(`title.missionName.${id}`, { defaultValue: id });
+}
+
+function statusText(card: MissionCard, t: Translate): string {
+  if (card.status === 'locked') {
+    const i = MISSIONS.findIndex((m) => m.id === card.mission.id);
+    return t('title.status.locked', { prev: MISSIONS[i - 1]?.id ?? '' });
+  }
+  return t(`title.status.${card.status}`, { best: card.best ?? 0 });
+}
+
+function MissionSelect() {
+  const t = useT();
+  const progress = useGame((s) => s.progress);
+  const saved = useGame((s) => s.saved);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const start = (id: string) => {
+    if (saved && saved.missionId !== id && confirm !== id) {
+      setConfirm(id);
+      return;
+    }
+    setConfirm(null);
+    gameStore.getState().startMission(id);
+  };
+  return (
+    <section className="space-y-3" aria-labelledby="missions-h" data-testid="mission-select">
+      <h2 id="missions-h" className="text-lg font-semibold text-white">
+        {t('title.missions')}
+      </h2>
+      {missionCards(progress).map(({ act, cards }) => (
+        <div key={act} className="space-y-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            {t('title.act', { act })}
+          </h3>
+          <ul className="space-y-2">
+            {cards.map((c) => (
+              <li key={c.mission.id}>
+                <button
+                  type="button"
+                  className="btn h-auto w-full flex-col items-start gap-0.5 py-2 text-left"
+                  data-testid={`mission-${c.mission.id}`}
+                  data-status={c.status}
+                  disabled={c.status === 'locked'}
+                  onClick={() => {
+                    start(c.mission.id);
+                  }}
+                >
+                  <span className="text-base font-semibold">
+                    {c.mission.id} · {c.mission.title}
+                    {c.status === 'mastered' && (
+                      <span className="ml-2 text-emerald-300" aria-hidden="true">
+                        ★
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xs font-normal text-slate-300">{c.mission.summary}</span>
+                  <span className="text-xs font-normal text-slate-400">{statusText(c, t)}</span>
+                </button>
+                {confirm === c.mission.id && saved && (
+                  <div
+                    className="mt-1 rounded-lg bg-amber-900/50 p-2 text-sm text-amber-100"
+                    role="alert"
+                    data-testid="replace-warning"
+                  >
+                    <p>
+                      {t('title.replaceWarning', {
+                        what: c.mission.id,
+                        current: missionTitle(saved.missionId, t),
+                      })}
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        data-testid="replace-yes"
+                        onClick={() => {
+                          start(c.mission.id);
+                        }}
+                      >
+                        {t('title.replaceYes')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          setConfirm(null);
+                        }}
+                      >
+                        {t('title.replaceNo')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 function isIos(): boolean {
   return (
@@ -39,7 +146,7 @@ export function TitleScreen() {
       className="screen flex min-h-full items-center justify-center p-4"
       data-testid="title-screen"
     >
-      <div className="w-full max-w-md space-y-5">
+      <div className="w-full max-w-lg space-y-5">
         <header className="space-y-2 text-center">
           <h1 className="text-4xl font-bold tracking-tight text-white">{t('app.name')}</h1>
           <p className="text-slate-300">{t('app.tagline')}</p>
@@ -54,15 +161,17 @@ export function TitleScreen() {
                 void gameStore.getState().continueGame();
               }}
             >
-              {t('title.continueWhat', {
-                what: t(`title.missionName.${saved.missionId}`, { defaultValue: saved.missionId }),
-              })}
+              {t('title.continueWhat', { what: missionTitle(saved.missionId, t) })}
             </button>
           )}
+        </div>
+        <MissionSelect />
+        <div className="flex flex-col gap-2">
           <button
             type="button"
-            className={`btn btn-lg ${saved ? '' : 'btn-primary'}`}
+            className="btn btn-lg"
             data-testid="free-play"
+            title={t('title.freePlayHint')}
             onClick={() => {
               gameStore.getState().startFreePlay();
             }}

@@ -11,6 +11,7 @@ import { rig, useWorldUi, worldUi } from '../../world/ui-store';
 import { goBack, goBackTo, exitGame } from '../history';
 import { gameStore, useGame, useMode } from '../hooks';
 import { frameStats } from '../../world/frame-stats';
+import { ToolButtons, ToolPanel } from '../tools/ToolPanel';
 
 function TopBar() {
   const t = useT();
@@ -19,7 +20,7 @@ function TopBar() {
   if (!session) return null;
   return (
     <div
-      className="hud-top pointer-events-auto absolute left-0 right-0 top-0 z-30 flex items-center gap-2 px-2"
+      className="hud-top pointer-events-auto absolute left-0 right-0 top-0 z-30 flex items-center gap-1 px-2 sm:gap-2"
       style={{ height: 52 }}
     >
       <button
@@ -77,26 +78,62 @@ function TopBar() {
         </ol>
       </nav>
       <FpsReadout />
+      <ToolButtons />
+      <Menu />
+    </div>
+  );
+}
+
+/** Settings and leaving the game, behind one button so the tools fit on a phone. */
+function Menu() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
       <button
         type="button"
         className="btn btn-icon"
-        aria-label={t('title.settings')}
-        data-testid="hud-settings"
+        aria-label={t('hud.menu')}
+        aria-expanded={open}
+        data-testid="hud-menu"
         onClick={() => {
-          gameStore.getState().openSettings();
+          setOpen((o) => !o);
         }}
       >
-        <span aria-hidden="true">⚙</span>
+        <span aria-hidden="true">⋮</span>
       </button>
-      <button
-        type="button"
-        className="btn btn-icon"
-        aria-label={t('hud.backToTitle')}
-        data-testid="hud-exit"
-        onClick={exitGame}
-      >
-        <span aria-hidden="true">⏏</span>
-      </button>
+      {open && (
+        <div
+          className="panel absolute right-0 top-12 z-50 flex w-64 flex-col gap-1"
+          role="menu"
+          data-testid="hud-menu-list"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="btn justify-start"
+            data-testid="hud-settings"
+            onClick={() => {
+              setOpen(false);
+              gameStore.getState().openSettings();
+            }}
+          >
+            {t('title.settings')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="btn justify-start"
+            data-testid="hud-exit"
+            onClick={() => {
+              setOpen(false);
+              exitGame();
+            }}
+          >
+            {t('hud.saveAndExit')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -370,6 +407,17 @@ function HandAndCart() {
               {t('hud.putBack')}
             </button>
           )}
+          {hand?.kind === 'lead' && (
+            <button
+              type="button"
+              className="btn text-xs"
+              data-testid="bin-lead"
+              title={t('bin.label')}
+              onClick={() => gameStore.getState().run((s) => s.discard(), 'ok.discarded')}
+            >
+              {t('bin.throw')}
+            </button>
+          )}
         </div>
         {atRack && (
           <button
@@ -547,6 +595,7 @@ export function Hud() {
       <TopBar />
       <ViewControls />
       <HandAndCart />
+      <ToolPanel />
       <FloorPanels />
       <MountPrompt />
       <Toast />

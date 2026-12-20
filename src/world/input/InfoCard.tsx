@@ -15,6 +15,7 @@ export function InfoCard() {
   const info = useWorldUi((s) => s.info);
   const session = useGame((s) => s.session);
   useGame((s) => s.rev);
+  useGame((s) => s.clock);
   if (!info || !session) return null;
   const target = buildTargetsForState(gameStore.getState()).find((x) => x.id === info.id);
   if (!target) return null;
@@ -37,7 +38,20 @@ export function InfoCard() {
     const ps = engine.port(ref);
     title = `${port} · ${dev?.hostname ?? device}`;
     if (pm) rows.push(t(`info.kind.${pm.kind}`));
-    if (ps?.plug) {
+    if (pm && pm.role !== 'decor') rows.push(t('info.portLabel', { label: pm.label }));
+    const unit = session.certifierAt(ref);
+    if (unit) {
+      const unitName = t(unit === 'main' ? 'info.unitMain' : 'info.unitRemote');
+      rows.push(t('info.certifierHere', { unit: unitName }));
+      actions.push({
+        key: 'collect',
+        label: t('info.collectUnit', { unit: unitName }),
+        run: () => {
+          gameStore.getState().run((s) => s.collectCertifier(unit), 'ok.certifierCollected');
+          close();
+        },
+      });
+    } else if (ps?.plug) {
       const cable = engine.state.cables[ps.plug.cable];
       const cm = cable ? engine.catalogue.cables[cable.model] : undefined;
       rows.push(t('info.plugged', { cable: cm?.name ?? ps.plug.cable }));
@@ -46,12 +60,33 @@ export function InfoCard() {
       const labels = engine.labelsOn({ kind: 'cable-end', cable: ps.plug.cable, end: ps.plug.end });
       rows.push(labels[0] ? t('info.label', { text: labels[0] }) : t('info.noLabel'));
       const link = engine.state.links[ref];
-      if (link?.up && link.speed)
+      if (pm?.role === 'network' || pm?.role === 'mgmt') {
         rows.push(
-          `Link up, ${link.speed >= 1000 ? `${link.speed / 1000} Gb/s` : `${link.speed} Mb/s`}`,
+          link?.up && link.speed
+            ? t('info.linkUp', {
+                speed: link.speed >= 1000 ? `${link.speed / 1000} Gb/s` : `${link.speed} Mb/s`,
+              })
+            : t('info.linkDown'),
         );
-      const c = ps.counters;
-      if (c.rxFrames || c.crc) rows.push(`RX ${c.rxFrames} · CRC ${c.crc}`);
+        const c = ps.counters;
+        rows.push(t('info.counters', { rx: c.rxFrames, tx: c.txFrames, crc: c.crc }));
+      }
+      const plug = ps.plug;
+      session.state.labels.slice(0, 4).forEach((text, i) => {
+        actions.push({
+          key: `stick-${i}`,
+          label: t('labels.stickOnEnd', { text }),
+          run: () => {
+            gameStore
+              .getState()
+              .run(
+                (s) => s.applyLabel(i, { kind: 'cable-end', cable: plug.cable, end: plug.end }),
+                'ok.labelStuck',
+              );
+            close();
+          },
+        });
+      });
       const holdsOtherEnd = hand?.kind === 'cable-end' && hand.cable === ps.plug.cable;
       if (!hand || holdsOtherEnd) {
         actions.push({
@@ -65,6 +100,18 @@ export function InfoCard() {
       }
     } else {
       rows.push(t('info.empty'));
+      if (!hand && pm?.role === 'passive' && session.state.belt.includes('certifier')) {
+        for (const u of ['main', 'remote'] as const) {
+          actions.push({
+            key: `place-${u}`,
+            label: t(u === 'main' ? 'info.placeMain' : 'info.placeRemote'),
+            run: () => {
+              gameStore.getState().run((s) => s.placeCertifier(u, ref), 'ok.certifierPlaced');
+              close();
+            },
+          });
+        }
+      }
       if (hand?.kind === 'lead' || hand?.kind === 'cable-end') {
         actions.push({
           key: 'plug',
@@ -89,8 +136,24 @@ export function InfoCard() {
     if (model) rows.push(model.name);
     if (dev && model?.kind !== 'patch-panel' && model?.kind !== 'pdu')
       rows.push(dev.powered ? t('info.powerOn') : t('info.powerOff'));
+    if (dev?.location.kind === 'rack' && model) {
+      const top = model.heightU > 1 ? `–U${dev.location.u + model.heightU - 1}` : '';
+      rows.push(t('info.placedAt', { u: dev.location.u, top }));
+    }
     const labels = engine.labelsOn({ kind: 'device', device: id });
     rows.push(labels[0] ? t('info.label', { text: labels[0] }) : t('info.noLabel'));
+    session.state.labels.slice(0, 4).forEach((text, i) => {
+      actions.push({
+        key: `stick-${i}`,
+        label: t('labels.stickOnDevice', { text, device: dev?.hostname ?? id }),
+        run: () => {
+          gameStore
+            .getState()
+            .run((s) => s.applyLabel(i, { kind: 'device', device: id }), 'ok.labelStuck');
+          close();
+        },
+      });
+    });
     if (target.action.type === 'button') {
       actions.push({
         key: 'press',
@@ -121,8 +184,8 @@ export function InfoCard() {
       role="dialog"
       aria-label={title}
       data-testid="info-card"
-      className="absolute z-20 rounded-xl border border-white/15 bg-slate-900/95 p-3 text-sm text-slate-100 shadow-xl"
-      style={{ left: x, top: y, width: CARD_W }}
+      className="absolute z-20 overflow-y-auto rounded-xl border border-white/15 bg-slate-900/95 p-3 text-sm text-slate-100 shadow-xl"
+      style={{ left: x, top: y, width: CARD_W, maxHeight: Math.max(160, rig.vp.h - y - 8) }}
       onPointerDown={(e) => {
         e.stopPropagation();
       }}
@@ -136,12 +199,12 @@ export function InfoCard() {
           <li key={i}>{r}</li>
         ))}
       </ul>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-col gap-1.5">
         {actions.map((a) => (
           <button
             key={a.key}
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary justify-start text-left"
             onClick={a.run}
             data-action={a.key}
           >

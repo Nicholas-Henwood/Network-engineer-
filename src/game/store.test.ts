@@ -238,10 +238,11 @@ describe('missions in the store', () => {
     expect(s?.engine.state.clockMs).toBe(0); // still in the briefing
     s?.advancePhase();
     s?.advancePhase();
-    const rev = store.getState().rev;
+    const { rev, clock } = store.getState();
     store.getState().tick(1000);
     expect(s?.engine.state.clockMs).toBe(1000);
-    expect(store.getState().rev).toBe(rev + 1);
+    expect(store.getState().clock).toBe(clock + 1);
+    expect(store.getState().rev).toBe(rev);
     store.getState().openSettings();
     store.getState().tick(1000);
     expect(s?.engine.state.clockMs).toBe(1000);

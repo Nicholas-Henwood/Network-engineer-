@@ -2,7 +2,7 @@
  * Keyboard shortcuts in the game. Remappable in settings (stored as action → key).
  */
 import { useEffect } from 'react';
-import { rig } from '../world/ui-store';
+import { rig, worldUi } from '../world/ui-store';
 import { goBack } from './history';
 import { gameStore } from './hooks';
 
@@ -39,6 +39,8 @@ export function useGameKeys(): void {
       ) {
         e.preventDefault();
         if (s.mountPrompt) s.setMountPrompt(null);
+        else if (worldUi.getState().info) worldUi.setState({ info: null });
+        else if (worldUi.getState().tool) worldUi.setState({ tool: null });
         else goBack();
       } else if (matches(e, keyFor('flip', keys))) {
         s.flip();

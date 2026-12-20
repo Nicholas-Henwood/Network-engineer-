@@ -662,6 +662,79 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
   );
 }
 
+/** Things clipped onto the kit: certifier units in panel ports and printed labels. */
+function Fixtures({ session, rev }: { session: GameSession; rev: number }) {
+  const items = useMemo(() => {
+    const { engine } = session;
+    const out: {
+      key: string;
+      pos: Vec3;
+      size: [number, number, number];
+      colour: string;
+    }[] = [];
+    const at = (ref: string) => portPlacement(engine.state, engine.catalogue, engine.layout, ref);
+    // Certifier units: a chunky handset (main) and a smaller remote, plugged straight in.
+    for (const unit of ['main', 'remote'] as const) {
+      const ref = session.state.certifier[unit];
+      const p = ref ? at(ref) : null;
+      if (!p) continue;
+      const n = p.normal.z;
+      const big = unit === 'main';
+      out.push({
+        key: `cert-${unit}`,
+        pos: { ...p.position, y: p.position.y - (big ? 0.02 : 0.012), z: p.position.z + n * 0.03 },
+        size: big ? [0.05, 0.075, 0.04] : [0.032, 0.05, 0.035],
+        colour: big ? '#f0c419' : '#f28c28',
+      });
+    }
+    // Labels: a white flag just behind each labelled plug, and a strip on each labelled device.
+    for (const c of Object.values(engine.state.cables)) {
+      for (const end of ['a', 'b'] as const) {
+        const ref = c.ends[end];
+        if (!ref || engine.labelsOn({ kind: 'cable-end', cable: c.id, end }).length === 0) continue;
+        const p = at(ref);
+        if (!p) continue;
+        const n = p.normal.z;
+        out.push({
+          key: `lbl-${c.id}${end}`,
+          pos: { ...p.position, y: p.position.y - 0.008, z: p.position.z + n * 0.05 },
+          size: [0.002, 0.01, 0.022],
+          colour: '#f5f5f0',
+        });
+      }
+    }
+    for (const dev of Object.values(engine.state.devices)) {
+      if (engine.labelsOn({ kind: 'device', device: dev.id }).length === 0) continue;
+      const model = engine.catalogue.devices[dev.model];
+      const loc = dev.location;
+      if (!model || loc.kind !== 'rack') continue;
+      const rack = session.site.layout.racks[loc.rack];
+      const hMm = model.heightU * 44.45;
+      const fp = rack ? facePoint(rack, model, dev, 'front', 60, hMm - 7) : null;
+      if (!fp) continue;
+      const n = fp.side === 'front' ? 1 : -1;
+      out.push({
+        key: `lbl-${dev.id}`,
+        pos: { ...fp.position, z: fp.position.z + n * 0.001 },
+        size: [0.07, 0.009, 0.001],
+        colour: '#f5f5f0',
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, rev]);
+  return (
+    <group>
+      {items.map((it) => (
+        <mesh key={it.key} position={[it.pos.x, it.pos.y, it.pos.z]}>
+          <boxGeometry args={it.size} />
+          <meshLambertMaterial color={it.colour} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function backOfDevice(session: GameSession, deviceId: string): Vec3 | null {
   const dev = session.engine.device(deviceId);
   if (!dev) return null;
@@ -790,6 +863,7 @@ export function Scene() {
       <Devices session={session} rev={rev} />
       <Leds session={session} rev={rev} />
       <Cables session={session} rev={rev} />
+      <Fixtures session={session} rev={rev} />
       <Cart session={session} rev={rev} />
     </>
   );

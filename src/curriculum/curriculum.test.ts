@@ -10,7 +10,10 @@ import {
   cableLabelFor,
   checkCableLabel,
   checkDeviceLabel,
+  composeDeviceLabel,
+  composePortId,
   deviceLabelFor,
+  labelShape,
   normaliseLabel,
   portId,
 } from './labels';
@@ -70,6 +73,20 @@ describe('label scheme', () => {
 
   it('ignores case and spacing', () => {
     expect(normaliseLabel('  a01-u20-eth0/a01-u42-eth1-1 ')).toBe('A01-U20-ETH0 / A01-U42-ETH1-1');
+  });
+
+  it('composes labels from their parts, as the label maker does', () => {
+    expect(composePortId('A02', 3, 'eth0')).toBe('A02-U03-ETH0');
+    expect(composeDeviceLabel('a02', 20, 'srv-02')).toBe('A02-U20 SRV-02');
+  });
+
+  it('flags a label that breaks the scheme before it is printed', () => {
+    expect(labelShape('A02-U20 SRV-02')).toBe('device');
+    expect(labelShape('a02-u20-eth0 / a02-u42-p05')).toBe('cable');
+    expect(labelShape('srv-02 to the panel')).toBeNull();
+    expect(labelShape('A02-U20-ETH0')).toBeNull(); // one end only
+    expect(labelShape('A02-U2-ETH0 / A02-U42-P05')).toBeNull(); // U needs two digits
+    expect(labelShape('')).toBeNull();
   });
 
   it('accepts a correct label and flags one that breaks the scheme', () => {
