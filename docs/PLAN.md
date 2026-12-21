@@ -762,3 +762,8 @@ These are the places where the build differs from the plan. Each one keeps the p
 - **The power-cut test** copies the browser's storage (IndexedDB included) with Playwright's `storageState` mid-mission and opens it in a new browser. Crashing the tab through DevTools broke the test browser itself.
 - **The game clock** ticks once a second while the page is visible and doesn't redraw the scene; only state changes do.
 - **iphone-webkit** can't run on this PC: Playwright's WebKit exits at launch (exit code 3236495362), even after reinstalling it. The other three set-ups run, and the iPhone 15 check is manual.
+- **Phones draw the interface 1.15× larger** (branch `mobile-sizing`, after your iPhone playtest found it too small).
+  - Text, buttons, the top bar and the camera's HUD margins all scale with it.
+  - Port targets grow from 44 to 51 px and never drop below 44.
+  - The "Text and button size" setting applies on top.
+  - Below 520 px wide, the current location gets its own row under the top bar so it always shows in full.

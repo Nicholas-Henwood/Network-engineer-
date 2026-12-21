@@ -6,7 +6,9 @@ import {
   minTargetPx,
   reducedMotion,
   renderSettings,
+  uiScaleFactor,
 } from './mode';
+import { hudInsets } from '../world/hud-insets';
 
 describe('mode detection', () => {
   it('picks phone for touch and computer for a mouse on a big screen', () => {
@@ -27,6 +29,20 @@ describe('mode detection', () => {
     expect(effectivePreset({ graphics: 'auto' }, 'phone')).toBe('low');
     expect(effectivePreset({ graphics: 'auto' }, 'computer')).toBe('medium');
     expect(effectivePreset({ graphics: 'high' }, 'phone')).toBe('high');
+  });
+
+  it('draws the interface larger on phones, and scales targets and HUD margins with it', () => {
+    expect(uiScaleFactor(1, 'computer')).toBe(1);
+    expect(uiScaleFactor(1, 'phone')).toBeCloseTo(1.15);
+    expect(uiScaleFactor(1.2, 'phone')).toBeCloseTo(1.38);
+    // The phone target never drops below 44 px, and grows with the interface.
+    expect(minTargetPx('phone', uiScaleFactor(1, 'phone'))).toBe(51);
+    expect(minTargetPx('phone', uiScaleFactor(0.8, 'phone'))).toBe(44);
+    expect(minTargetPx('computer', 1.5)).toBe(24);
+    // Narrow portrait: the current level has its own row under the top bar.
+    expect(hudInsets(390, 844, 1.15).insetTop).toBe(103);
+    expect(hudInsets(844, 390, 1.15).insetTop).toBe(64);
+    expect(hudInsets(844, 390, 1.15).insetLeft).toBe(64);
   });
 
   it('caps pixel ratio and frame rate', () => {

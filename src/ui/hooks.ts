@@ -4,7 +4,7 @@
 import { useStore } from 'zustand';
 import { useEffect, useState } from 'react';
 import { createGameStore, type GameStore } from '../game/store';
-import { effectiveMode, minTargetPx, type DeviceEnv, type Mode } from '../game/mode';
+import { effectiveMode, minTargetPx, uiScaleFactor, type DeviceEnv, type Mode } from '../game/mode';
 import { idbStorage } from '../save/storage';
 import { requestPersistentStorage } from '../save/persistence';
 
@@ -51,8 +51,14 @@ export function useMode(): Mode {
   return effectiveMode(settings, useDeviceEnv());
 }
 
+/** Interface scale: the size setting, boosted on phones. */
+export function useUiScale(): number {
+  const uiScale = useGame((s) => s.settings.uiScale);
+  return uiScaleFactor(uiScale, useMode());
+}
+
 export function useMinTarget(): number {
-  return minTargetPx(useMode());
+  return minTargetPx(useMode(), useUiScale());
 }
 
 export function useSystemReducedMotion(): boolean {

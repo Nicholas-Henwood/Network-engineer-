@@ -19,10 +19,7 @@ function TopBar() {
   const session = useGame((s) => s.session);
   if (!session) return null;
   return (
-    <div
-      className="hud-top pointer-events-auto absolute left-0 right-0 top-0 z-30 flex items-center gap-1 px-2 sm:gap-2"
-      style={{ height: 52 }}
-    >
+    <div className="hud-top pointer-events-auto absolute left-0 right-0 top-0 z-30 flex min-h-[3.25rem] flex-wrap items-center gap-x-1 px-2 sm:gap-x-2">
       <button
         type="button"
         className="btn btn-icon"
@@ -32,10 +29,13 @@ function TopBar() {
       >
         <span aria-hidden="true">←</span>
       </button>
+      {/* On narrow screens the tools take the first row and the current level gets a row of its
+          own below, so it always shows in full. */}
+      <div className="hidden flex-1 max-[519px]:block" aria-hidden="true" />
       {/* The current level always shows in full; the levels above shorten when space is short. */}
       <nav
         aria-label={t('hud.breadcrumbs')}
-        className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-sm"
+        className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-sm max-[519px]:order-last max-[519px]:basis-full max-[519px]:pb-1"
       >
         <ol className="flex min-w-0 items-center gap-1">
           {nav.map((level, i) => {
@@ -47,7 +47,7 @@ function TopBar() {
                 className={`items-center gap-1 ${last ? 'flex shrink-0' : 'hidden min-w-0 shrink min-[520px]:flex'}`}
               >
                 {i > 0 && (
-                  <span aria-hidden="true" className="shrink-0 text-slate-500">
+                  <span aria-hidden="true" className="shrink-0 text-slate-500 max-[519px]:hidden">
                     ›
                   </span>
                 )}
@@ -565,7 +565,7 @@ function Toast() {
   }, [toast]);
   return (
     <div
-      className="pointer-events-none absolute left-1/2 top-14 z-50 w-[min(28rem,calc(100%-1rem))] -translate-x-1/2"
+      className="pointer-events-none absolute left-1/2 top-14 z-50 max-[519px]:top-[5.5rem] w-[min(28rem,calc(100%-1rem))] -translate-x-1/2"
       aria-live="polite"
       role="status"
     >

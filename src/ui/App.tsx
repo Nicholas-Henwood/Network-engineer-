@@ -3,7 +3,7 @@ import { useT } from '../i18n';
 import { useStore } from 'zustand';
 import { pwaState } from '../pwa/register';
 import { useHistorySync } from './history';
-import { useGame } from './hooks';
+import { useGame, useUiScale } from './hooks';
 import { useGameKeys } from './keys';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { TitleScreen } from './screens/TitleScreen';
@@ -51,7 +51,7 @@ export function App() {
   const ready = useGame((s) => s.ready);
   const screen = useGame((s) => s.screen);
   const settingsFrom = useGame((s) => s.settingsFrom);
-  const uiScale = useGame((s) => s.settings.uiScale);
+  const uiScale = useUiScale();
   useHistorySync();
   useGameKeys();
 

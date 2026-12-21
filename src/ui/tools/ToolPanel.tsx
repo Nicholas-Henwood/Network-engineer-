@@ -66,7 +66,7 @@ export function ToolPanel() {
       className={`panel pointer-events-auto absolute z-40 flex flex-col ${
         portrait
           ? 'inset-x-0 bottom-0 h-[62vh] rounded-b-none'
-          : `bottom-[60px] right-2 top-[56px] ${
+          : `bottom-[3.75rem] right-2 top-[3.5rem] ${
               tool === 'laptop'
                 ? 'w-[min(44rem,calc(100%-5rem))]'
                 : 'w-[min(26rem,calc(100%-5rem))]'

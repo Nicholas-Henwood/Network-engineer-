@@ -25,8 +25,23 @@ export function effectiveMode(settings: Pick<Settings, 'mode'>, env: DeviceEnv):
 }
 
 /** Smallest on-screen size, in CSS px, for anything you can tap or click. */
-export function minTargetPx(mode: Mode): number {
-  return mode === 'phone' ? 44 : 24;
+/**
+ * Phones draw text, controls and targets this much larger than the chosen size: a phone is read
+ * at arm's length, often one-handed, and playtesting on an iPhone found the 1.0 size too small.
+ */
+export const PHONE_SIZE_BOOST = 1.15;
+
+/** How much larger than the 16 px base the interface is drawn: the setting, boosted on phones. */
+export function uiScaleFactor(uiScale: number, mode: Mode): number {
+  return uiScale * (mode === 'phone' ? PHONE_SIZE_BOOST : 1);
+}
+
+/**
+ * Smallest on-screen size, in CSS px, at which a port becomes a target. On phones 44 px at
+ * least, growing with the interface, so larger text also means larger ports; 24 px with a mouse.
+ */
+export function minTargetPx(mode: Mode, scale = 1): number {
+  return mode === 'phone' ? Math.max(44, Math.round(44 * scale)) : 24;
 }
 
 export function effectivePreset(settings: Pick<Settings, 'graphics'>, mode: Mode): GraphicsPreset {

@@ -200,9 +200,7 @@ export function PhoneTerminal({ device }: { device: string }) {
         </ul>
       )}
       <div>
-        <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">
-          {t('terminal.quick')}
-        </p>
+        <p className="mb-1 text-xs uppercase tracking-wide text-slate-400">{t('terminal.quick')}</p>
         <div className="flex flex-wrap gap-1">
           {QUICK[kind].map((q) => (
             <button

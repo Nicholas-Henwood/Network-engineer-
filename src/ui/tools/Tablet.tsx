@@ -104,7 +104,7 @@ function Job({ session }: { session: GameSession }) {
                     <p className="text-slate-100">
                       {c.task}
                       {c.category === 'tidiness' && (
-                        <span className="ml-1 rounded bg-slate-700 px-1 text-[10px] uppercase text-slate-300">
+                        <span className="ml-1 rounded bg-slate-700 px-1 text-xs uppercase text-slate-300">
                           {t('tablet.tidiness')}
                         </span>
                       )}

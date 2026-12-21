@@ -6,7 +6,14 @@ import { addAfterEffect, Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { OrthographicCamera } from 'three';
 import { effectivePreset, reducedMotion, renderSettings } from '../game/mode';
-import { useDeviceEnv, useGame, useMinTarget, useMode, useSystemReducedMotion } from '../ui/hooks';
+import {
+  useDeviceEnv,
+  useGame,
+  useMinTarget,
+  useMode,
+  useSystemReducedMotion,
+  useUiScale,
+} from '../ui/hooks';
 import { frameFor } from './levels';
 import { Scene } from './scene/Scene';
 import { InputSurface } from './input/InputSurface';
@@ -107,6 +114,7 @@ export function World() {
   const mode = useMode();
   const env = useDeviceEnv();
   const minPx = useMinTarget();
+  const uiScale = useUiScale();
   const systemReduced = useSystemReducedMotion();
   const preset = effectivePreset(settings, mode);
   const rs = renderSettings(preset, mode, window.devicePixelRatio || 1);
@@ -127,7 +135,7 @@ export function World() {
       rig.setViewport({
         w: el.clientWidth,
         h: el.clientHeight,
-        ...hudInsets(el.clientWidth, el.clientHeight),
+        ...hudInsets(el.clientWidth, el.clientHeight, uiScale),
       });
     };
     update();
@@ -136,7 +144,7 @@ export function World() {
     return () => {
       ro.disconnect();
     };
-  }, [env.width, env.height]);
+  }, [env.width, env.height, uiScale]);
 
   // Move the camera when the level changes.
   const levelKey = JSON.stringify(level);
