@@ -47,7 +47,7 @@ function Briefing({ m }: { m: MissionContext }) {
         {t('mission.ticket', { id: b.ticket })} · {t('mission.from', { name: castName(b.from) })}
       </p>
       <h1 className="text-2xl font-bold text-white">
-        {mission.id} · {mission.title}
+        {m.review ? t('review.name', { title: mission.title }) : `${mission.id} · ${mission.title}`}
       </h1>
       <p className="text-sm text-slate-300">
         {t('mission.customer', { name: castName(b.customer) })}
@@ -64,6 +64,9 @@ function Briefing({ m }: { m: MissionContext }) {
         </h2>
         <p className="text-slate-100">{b.task}</p>
       </section>
+      {m.review && (
+        <p className="text-sm text-amber-200">{t('review.box', { min: m.review.minutes })}</p>
+      )}
       <p className="text-xs text-slate-400">
         {t('mission.objectives', { list: mission.objectives.join(', ') })}
       </p>
@@ -74,7 +77,7 @@ function Briefing({ m }: { m: MissionContext }) {
         autoFocus
         onClick={() => gameStore.getState().run((s) => s.advancePhase())}
       >
-        {t('mission.toLearn')}
+        {t(m.review ? 'mission.toWork' : 'mission.toLearn')}
       </button>
     </Sheet>
   );
@@ -151,7 +154,7 @@ function Verify({ m, run }: { m: MissionContext; run: RunState }) {
           className="rounded-lg bg-amber-900/40 p-3 text-sm text-amber-100"
           data-testid="core-missing"
         >
-          {t('mission.coreMissing')}
+          {t(m.review ? 'review.coreMissing' : 'mission.coreMissing')}
         </p>
       )}
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -166,10 +169,13 @@ function Verify({ m, run }: { m: MissionContext; run: RunState }) {
         <button
           type="button"
           className={`btn btn-lg flex-1 ${complete ? 'btn-primary' : ''}`}
-          data-testid="to-quiz"
-          onClick={() => gameStore.getState().run((s) => s.startQuiz())}
+          data-testid={m.review ? 'review-finish' : 'to-quiz'}
+          onClick={() => {
+            if (m.review) gameStore.getState().finishMission();
+            else gameStore.getState().run((s) => s.startQuiz());
+          }}
         >
-          {t('mission.toQuiz')}
+          {t(m.review ? 'review.finish' : 'mission.toQuiz')}
         </button>
       </div>
     </Sheet>
@@ -256,8 +262,9 @@ function Debrief({ m, run }: { m: MissionContext; run: RunState }) {
     ? [
         ['core', score.core],
         ['tidiness', score.tidiness],
-        ['quiz', score.quiz],
+        ...(m.review ? [] : [['quiz', score.quiz]]),
         ['penalty', -score.penalty],
+        ...(score.late ? [['late', -score.late]] : []),
       ]
     : [];
   return (
@@ -270,15 +277,17 @@ function Debrief({ m, run }: { m: MissionContext; run: RunState }) {
           <p className="text-4xl font-bold text-white" data-testid="score-total">
             {t('mission.total', { total: score.total })}
           </p>
-          <p
-            className={score.mastered ? 'text-emerald-300' : 'text-amber-200'}
-            data-testid="score-mastered"
-            data-mastered={String(score.mastered)}
-          >
-            {score.mastered
-              ? t('mission.mastered')
-              : t('mission.notMastered', { need: m.scoring.mastery })}
-          </p>
+          {!m.review && (
+            <p
+              className={score.mastered ? 'text-emerald-300' : 'text-amber-200'}
+              data-testid="score-mastered"
+              data-mastered={String(score.mastered)}
+            >
+              {score.mastered
+                ? t('mission.mastered')
+                : t('mission.notMastered', { need: m.scoring.mastery })}
+            </p>
+          )}
           <dl className="grid w-full grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
             {parts.map(([k, v]) => (
               <div key={k}>
@@ -333,10 +342,13 @@ function Debrief({ m, run }: { m: MissionContext; run: RunState }) {
             void gameStore
               .getState()
               .endAttempt()
-              .then(() => gameStore.getState().startMission(m.mission.id));
+              .then(() => {
+                if (m.review) gameStore.getState().startReview();
+                else gameStore.getState().startMission(m.mission.id);
+              });
           }}
         >
-          {t('mission.again')}
+          {t(m.review ? 'review.another' : 'mission.again')}
         </button>
         <button
           type="button"

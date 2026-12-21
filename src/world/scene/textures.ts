@@ -109,6 +109,14 @@ function drawPort(
       ctx.fillRect(cx - w * 0.34, cy - h * 0.2, w * 0.68, h * 0.4);
       break;
     }
+    case 'lc-duplex': {
+      ctx.fillStyle = '#1f7f82';
+      ctx.fillRect(cx - w * 0.44, cy - h * 0.36, w * 0.88, h * 0.72);
+      ctx.fillStyle = '#081012';
+      for (const dx of [-0.21, 0.21])
+        ctx.fillRect(cx + (dx - 0.15) * w, cy - h * 0.2, w * 0.3, h * 0.4);
+      break;
+    }
     case 'console': {
       ctx.fillStyle = '#1a3d6b';
       ctx.fillRect(cx - w * 0.38, cy - h * 0.3, w * 0.76, h * 0.6);
@@ -226,8 +234,23 @@ export function faceTexture(
       ctx.stroke();
     }
 
+    if (model.kind === 'blank') {
+      // Quarter-turn fasteners and a faint printed height.
+      ctx.fillStyle = '#8d949d';
+      for (const x of [10, model.widthMm - 10])
+        for (const y of model.heightU > 1 ? [12, hMm - 12] : [hMm / 2]) {
+          ctx.beginPath();
+          ctx.arc(x * s, y * s, 3.5 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      ctx.font = `600 ${Math.round(9 * s)}px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${model.heightU}U BLANK`, canvas.width / 2, canvas.height / 2);
+    }
+
     // Printed hostname on the front, model name on the back.
-    if (model.kind !== 'pdu') {
+    if (model.kind !== 'pdu' && model.kind !== 'blank') {
       ctx.fillStyle = '#e8ecf1';
       ctx.font = `700 ${Math.round(Math.min(hMm * 0.22, 9) * s)}px ${FONT}`;
       ctx.textAlign = 'left';

@@ -10,6 +10,7 @@ import { scoring } from './scoring';
 import { codexDiagrams, codexPages } from './codex';
 import { missions } from './missions';
 import { quizItems } from './quiz';
+import { reviews } from './reviews';
 
 export const content = {
   objectives: n10009,
@@ -18,6 +19,7 @@ export const content = {
   cast,
   scoring,
   missions,
+  reviews,
   quiz: quizItems,
   codex: codexPages,
   diagrams: Object.keys(codexDiagrams),

@@ -29,6 +29,8 @@ export const ScoreSchema = z.strictObject({
   penalty: z.number(),
   total: z.number().int().min(0).max(100),
   mastered: z.boolean(),
+  /** Points lost for going over a review shift's time box. */
+  late: z.number().exactOptional(),
 });
 export type Score = z.infer<typeof ScoreSchema>;
 
@@ -46,6 +48,8 @@ export const RunStateSchema = z.strictObject({
     answers: z.record(z.string(), z.string()),
   }),
   score: ScoreSchema.nullable(),
+  /** A review shift: straight from the briefing to work, and no quiz. */
+  review: z.boolean().exactOptional(),
 });
 export type RunState = z.infer<typeof RunStateSchema>;
 
@@ -70,7 +74,7 @@ export function optionOrder(run: RunState, item: QuizItem): QuizItem['options'] 
     .map((x) => x.o);
 }
 
-export function newRun(mission: Mission, attemptSeed: number): RunState {
+export function newRun(mission: Mission, attemptSeed: number, review = false): RunState {
   return {
     mission: mission.id,
     phase: 'briefing',
@@ -79,6 +83,7 @@ export function newRun(mission: Mission, attemptSeed: number): RunState {
     results: null,
     quiz: { items: pickQuiz(mission, attemptSeed), answers: {} },
     score: null,
+    ...(review ? { review: true } : {}),
   };
 }
 
@@ -91,7 +96,7 @@ const no = (reason: RunError): { ok: false; reason: RunError } => ({ ok: false, 
 
 /** Briefing → learn → do. */
 export function advance(run: RunState): RunResult {
-  if (run.phase === 'briefing') return ok({ ...run, phase: 'learn' });
+  if (run.phase === 'briefing') return ok({ ...run, phase: run.review ? 'do' : 'learn' });
   if (run.phase === 'learn') return ok({ ...run, phase: 'do' });
   return no('wrong-phase');
 }
@@ -149,7 +154,9 @@ export function coreComplete(run: RunState, mission: Mission): boolean {
 }
 
 export function toQuiz(run: RunState): RunResult {
-  return run.phase === 'verify' && run.results ? ok({ ...run, phase: 'quiz' }) : no('wrong-phase');
+  return run.phase === 'verify' && run.results && !run.review
+    ? ok({ ...run, phase: 'quiz' })
+    : no('wrong-phase');
 }
 
 export function answer(
@@ -179,11 +186,16 @@ function share(checks: readonly Check[], results: readonly CheckOutcome[]): numb
   return checks.reduce((a, c) => a + (pass.has(c.id) ? c.weight : 0), 0) / total;
 }
 
+/** Points lost per minute over a review shift's time box, and the most it can cost. */
+export const LATE_PER_MIN = 5;
+export const LATE_MAX = 30;
+
 export function computeScore(
   run: RunState,
   mission: Mission,
   quiz: readonly QuizItem[],
   scoring: Scoring,
+  overtimeMin = 0,
 ): Score {
   const results = run.results ?? [];
   const w = scoring.weights;
@@ -206,7 +218,8 @@ export function computeScore(
   }).length;
   const quizPts = items.length ? (w.quiz * right) / items.length : w.quiz;
   const penalty = Object.values(run.hints).reduce((a, lvl) => a + hintCost(lvl, scoring), 0);
-  const total = Math.max(0, Math.min(100, Math.round(core + tidiness + quizPts - penalty)));
+  const late = Math.min(LATE_MAX, overtimeMin * LATE_PER_MIN);
+  const total = Math.max(0, Math.min(100, Math.round(core + tidiness + quizPts - penalty - late)));
   return {
     core: Math.round(core * 10) / 10,
     quiz: Math.round(quizPts * 10) / 10,
@@ -214,6 +227,7 @@ export function computeScore(
     penalty,
     total,
     mastered: total >= scoring.mastery,
+    ...(late > 0 ? { late } : {}),
   };
 }
 
@@ -223,9 +237,12 @@ export function finish(
   mission: Mission,
   quiz: readonly QuizItem[],
   scoring: Scoring,
+  overtimeMin = 0,
 ): RunResult {
-  if (run.phase !== 'quiz') return no('wrong-phase');
-  return ok({ ...run, phase: 'debrief', score: computeScore(run, mission, quiz, scoring) });
+  // A review shift has no quiz: it closes from the results screen.
+  if (run.phase !== (run.review ? 'verify' : 'quiz')) return no('wrong-phase');
+  const score = computeScore(run, mission, quiz, scoring, overtimeMin);
+  return ok({ ...run, phase: 'debrief', score });
 }
 
 /** Failure codes of the latest verify, by check id (for the checklist and debrief). */

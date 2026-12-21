@@ -5,14 +5,21 @@
  * A verdict says pass or fail and, when it fails, why (a code the UI and tests use).
  */
 import {
+  accessOf,
   Engine,
+  fabricOf,
+  faultPresent,
+  l2Config,
+  latestFibreTest,
   latestLeadTest,
   linkCertified,
   parseIp,
+  portConfig,
   splitPortRef,
+  vlansOf,
   type PortRef,
 } from '../engine';
-import type { Check } from '../../content/schema';
+import type { Check, Point } from '../../content/schema';
 import { cableEndLabelled, deviceLabelled } from './labels';
 
 /** The parts of an evidence-log entry that method checks read. */
@@ -26,6 +33,9 @@ export interface CheckContext {
   engine: Engine;
   /** The whole evidence log of this attempt, oldest first. */
   evidence: readonly EvidenceLike[];
+  /** The mission's points and the answers given at them. */
+  points?: readonly Point[];
+  answers?: Readonly<Record<string, { first: string; now: string }>>;
 }
 
 export type FailWhy =
@@ -54,7 +64,27 @@ export type FailWhy =
   | 'still-in-service'
   | 'not-run'
   | 'no-evidence'
-  | 'too-late';
+  | 'too-late'
+  | 'not-answered'
+  | 'wrong-answer'
+  | 'not-first-try'
+  | 'fault-present'
+  | 'too-warm'
+  | 'not-on-utility'
+  | 'not-inspected'
+  | 'optic-weak'
+  | 'wrong-vlan'
+  | 'not-a-trunk'
+  | 'vlan-missing'
+  | 'vlan-extra'
+  | 'ping-worked'
+  | 'stp-off'
+  | 'storm'
+  | 'bond-down'
+  | 'not-saved'
+  | 'wrong-name'
+  | 'no-address'
+  | 'ssh-refused';
 
 export type CheckVerdict =
   { pass: true } | { pass: false; why: FailWhy; detail?: Record<string, string | number> };
@@ -90,6 +120,30 @@ function entryText(e: EvidenceLike): string {
 
 function channelCables(engine: Engine, port: PortRef): string[] {
   return engine.channel(port).cables;
+}
+
+/** Ping in a copy of the engine, so checking changes nothing in the player's world. */
+function pingReplies(engine: Engine, from: string, to: string, count: number): number {
+  const ip = ipOfTarget(engine, to);
+  if (!ip) return 0;
+  const copy = Engine.restore(
+    { catalogue: engine.catalogue, layout: engine.layout },
+    engine.snapshot(),
+  );
+  const r = copy.ping(from, ip, count);
+  if (!r.ok || r.value.kind === 'no-route') return 0;
+  return r.value.probes.filter((p) => p.rttMs !== null).length;
+}
+
+/** Game time until a rack's intake falls to `maxC`, or 0 if it is there or never will be. */
+function coolingTime(engine: Engine, rack: string, maxC: number): number {
+  const now = engine.state.env?.racks[rack]?.inletC;
+  const target = engine.rackAir(rack)?.targetInletC;
+  const settle = engine.state.env?.spec.settleMs;
+  if (now === undefined || target === undefined || settle === undefined) return 0;
+  if (now <= maxC || target >= maxC) return 0;
+  const ms = settle * Math.log((now - target) / (maxC - target));
+  return Math.ceil(ms / 1000) * 1000 + 1000;
 }
 
 export function evaluateCheck(check: Check, ctx: CheckContext): CheckVerdict {
@@ -186,19 +240,16 @@ export function evaluateCheck(check: Check, ctx: CheckContext): CheckVerdict {
     }
 
     case 'pingSucceeds': {
-      // Ping in a copy of the engine, so checking changes nothing in the player's world.
-      const ip = ipOfTarget(engine, check.to);
-      if (!ip) return fail('ping-failed');
-      const copy = Engine.restore(
-        { catalogue: engine.catalogue, layout: engine.layout },
-        engine.snapshot(),
-      );
-      const r = copy.ping(check.from, ip, check.count ?? check.minReplies);
-      if (!r.ok || r.value.kind === 'no-route') return fail('ping-failed');
-      const replies = r.value.probes.filter((p) => p.rttMs !== null).length;
-      return replies >= check.minReplies
-        ? PASS
-        : fail('ping-failed', { replies, sent: r.value.probes.length });
+      const sent = check.count ?? check.minReplies;
+      const replies = pingReplies(engine, check.from, check.to, sent);
+      return replies >= check.minReplies ? PASS : fail('ping-failed', { replies, sent });
+    }
+
+    case 'pingFails': {
+      // Nothing gets through because of the network, not because a server is off.
+      const both = [check.from, check.to].map((id) => engine.device(id));
+      if (both.some((d) => !d?.powered)) return fail('not-powered');
+      return pingReplies(engine, check.from, check.to, 2) === 0 ? PASS : fail('ping-worked');
     }
 
     case 'countersClean': {
@@ -236,16 +287,163 @@ export function evaluateCheck(check: Check, ctx: CheckContext): CheckVerdict {
       const cut = ctx.evidence.findIndex((e) => before.test(entryText(e)));
       return cut < 0 || first < cut ? PASS : fail('too-late');
     }
+
+    case 'happened': {
+      let from = 0;
+      for (const p of check.evidence) {
+        const re = new RegExp(p);
+        const start = from;
+        const i = ctx.evidence.findIndex(
+          (e, n) => n >= start && e.ok !== false && re.test(entryText(e)),
+        );
+        if (i < 0) return fail('no-evidence');
+        from = i + 1;
+      }
+      return PASS;
+    }
+
+    case 'answered': {
+      const now = ctx.answers?.[check.point]?.now;
+      if (now === undefined) return fail('not-answered');
+      return now === check.option ? PASS : fail('wrong-answer');
+    }
+
+    case 'firstTry': {
+      for (const id of check.points) {
+        const a = ctx.answers?.[id];
+        if (!a) return fail('not-answered');
+        const point = ctx.points?.find((p) => p.id === id);
+        if (!point?.options.some((o) => o.right && o.id === a.first)) return fail('not-first-try');
+      }
+      return PASS;
+    }
+
+    case 'faultCleared':
+      return faultPresent(engine, check.fault) ? fail('fault-present') : PASS;
+
+    case 'inletBelow': {
+      const t = engine.state.env?.racks[check.rack];
+      return t && t.inletC <= check.maxC
+        ? PASS
+        : fail('too-warm', { inletC: Math.round((t?.inletC ?? 0) * 10) / 10 });
+    }
+
+    case 'onUtility': {
+      const f = engine.state.facility;
+      return f?.utility && f.ats === 'utility' ? PASS : fail('not-on-utility');
+    }
+
+    case 'endsInspected': {
+      const cables = channelCables(engine, check.port);
+      if (!cables.length) return fail('open');
+      for (const id of cables) {
+        for (const end of ['a', 'b'] as const) {
+          const last = latestFibreTest(engine.state, 'scope', `${id}/${end}`);
+          if (last?.pass !== true) return fail('not-inspected', { cable: id });
+        }
+      }
+      return PASS;
+    }
+
+    case 'fibreTested': {
+      // From one equipment end to the other, so both leads and the trunk are in the test.
+      const ch = engine.channel(check.port);
+      const ends = [ch.from, ch.to].map((ref) => {
+        const plug = ref ? engine.port(ref)?.plug : null;
+        return plug ? `${plug.cable}/${plug.end}` : null;
+      });
+      if (ends.some((e) => e === null)) return fail('open');
+      const last = latestFibreTest(engine.state, check.test, ends.join('|'));
+      if (!last) return fail('not-tested');
+      return last.pass ? PASS : fail('test-failed');
+    }
+
+    case 'opticHealthy': {
+      const r = engine.opticReadings(check.port);
+      if (!r) return fail('link-down');
+      return r.txLow || r.rxLow ? fail('optic-weak') : PASS;
+    }
+
+    case 'accessVlan': {
+      const { device, port } = splitPortRef(check.port);
+      const d = engine.device(device);
+      const p = d ? portConfig(d, port) : undefined;
+      return p?.mode === 'access' && p.access === check.vlan
+        ? PASS
+        : fail('wrong-vlan', { vlan: p?.access ?? 0 });
+    }
+
+    case 'trunkCarries': {
+      const { device, port } = splitPortRef(check.port);
+      const d = engine.device(device);
+      const p = d ? portConfig(d, port) : undefined;
+      if (!d || p?.mode !== 'trunk') return fail('not-a-trunk');
+      const known = vlansOf(d);
+      const carries = p.allowed ?? known;
+      if (!check.vlans.every((v) => carries.includes(v) && known.includes(v)))
+        return fail('vlan-missing');
+      if (check.only && (!p.allowed || p.allowed.some((v) => !check.vlans.includes(v))))
+        return fail('vlan-extra');
+      return PASS;
+    }
+
+    case 'stpOn': {
+      const on = check.devices.every((id) => {
+        const d = engine.device(id);
+        return d !== undefined && l2Config(d).stp.enabled;
+      });
+      return on ? PASS : fail('stp-off');
+    }
+
+    case 'noStorm':
+      return fabricOf(engine.state).storm.length > 0 ? fail('storm') : PASS;
+
+    case 'bondUp': {
+      const bond = engine.device(check.device)?.bond;
+      const seg = fabricOf(engine.state).segments.find((s) =>
+        [s.a, s.b].some((e) => e.device === check.device && e.iface === bond?.name),
+      );
+      return seg && seg.links.length >= check.members
+        ? PASS
+        : fail('bond-down', { members: seg?.links.length ?? 0 });
+    }
+
+    case 'configSaved':
+      return engine.configSaved(check.device) ? PASS : fail('not-saved');
+
+    case 'hostnameIs':
+      return engine.device(check.device)?.hostname.toLowerCase() === check.hostname.toLowerCase()
+        ? PASS
+        : fail('wrong-name');
+
+    case 'managementIp': {
+      const ip = engine.device(check.device)?.ips[0];
+      return ip?.addr === check.addr && ip.iface === `Vlan${check.vlan}`
+        ? PASS
+        : fail('no-address');
+    }
+
+    case 'sshWorks': {
+      const target = engine.device(check.to);
+      const ip = target?.ips[0]?.addr;
+      const r = ip ? engine.sshTo(check.from, ip) : undefined;
+      const hasUser = target !== undefined && accessOf(target).user !== null;
+      return r?.ok && r.device === check.to && hasUser ? PASS : fail('ssh-refused');
+    }
   }
 }
 
 /**
- * How much game time must pass before the counters checks can be judged: the runner lets
- * that time pass ("you watch the counters") before it evaluates.
+ * How much game time must pass before the slow checks can be judged (counters, temperatures,
+ * the return to utility power): the runner lets that time pass ("you watch") first.
  */
 export function waitNeeded(checks: readonly Check[], engine: Engine): number {
   let wait = 0;
+  const f = engine.state.facility;
   for (const c of checks) {
+    if (c.type === 'inletBelow') wait = Math.max(wait, coolingTime(engine, c.rack, c.maxC));
+    if (c.type === 'onUtility' && f?.utility && f.ats !== 'utility')
+      wait = Math.max(wait, f.utilitySince + f.spec.returnMs + 1000 - engine.state.clockMs);
     if (c.type !== 'countersClean') continue;
     const p = engine.port(c.port);
     if (!p || p.clearedAt === null) continue;

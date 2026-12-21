@@ -40,12 +40,12 @@ export {
 } from './l1/links';
 export { KEEPALIVE_FPS, MAC_AGEING_MS, ARP_TIMEOUT_MS } from './l1/traffic';
 export { endKey, latestFibreTest } from './l1/fibre';
-export { isMultimode, type OpticReadings } from './l1/optics';
+export { isMultimode, runFigures, type OpticReadings } from './l1/optics';
 export { GOOD_PAIRS, SPLIT_PAIRS, linkCertified, latestLeadTest } from './l1/certifier';
 export { parseIp, sameSubnet, type PingOutcome, type PingProbe } from './net/ping';
 export type { Trace, TraceEnd, TraceFrame, TraceOut, TraceStep } from './net/trace';
-export type { ConfigChange, Mismatch } from './l2/apply';
-export { accessOf } from './l2/apply';
+export { accessOf, type ConfigChange, type Mismatch } from './l2/apply';
+export { fabricOf } from './l2/fabric';
 export { applyFault, faultPresent, type Fault, type FaultKind } from './faults/faults';
 export { isSwitch, l2Config, portConfig, vlanExists, vlansOf } from './l2/config';
 export {

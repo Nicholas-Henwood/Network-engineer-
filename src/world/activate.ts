@@ -4,6 +4,7 @@
  */
 import type { GameStoreApi } from '../game/store';
 import type { NavLevel } from '../game/nav';
+import { findPortModel, splitPortRef } from '../game/geometry';
 import { rig, worldUi } from './ui-store';
 import type { Target } from './targets/build';
 import { zoomToFit } from './targets/layout';
@@ -43,6 +44,7 @@ export function activate(t: Target, env: ActivateEnv): void {
   const level = top(s.nav);
   if (!level) return;
   const a = t.action;
+  const session = s.session;
   worldUi.setState({ info: null });
   switch (a.type) {
     case 'building':
@@ -74,6 +76,13 @@ export function activate(t: Target, env: ActivateEnv): void {
     case 'shelf':
       worldUi.setState({ panel: 'shelf' });
       return;
+    case 'point':
+      worldUi.setState({ point: a.point });
+      return;
+    case 'plant':
+      session?.inspect(a.unit);
+      worldUi.setState({ info: { id: t.id, x: env.at.x, y: env.at.y } });
+      return;
     case 'tray':
       store.getState().notify('info', 'info.trayInfo');
       return;
@@ -89,14 +98,25 @@ export function activate(t: Target, env: ActivateEnv): void {
       const hand = s.session?.hand;
       if (hand?.kind === 'rails')
         store.getState().run((g) => g.installRails(a.rack, a.u), 'ok.railsFitted', { u: a.u });
-      else if (hand?.kind === 'device') store.getState().setMountPrompt({ rack: a.rack, u: a.u });
+      else if (hand?.kind === 'device') {
+        // A blanking panel only makes sense on the cold side, so there is nothing to ask.
+        if (s.session?.engine.model(hand.device)?.kind === 'blank')
+          store.getState().run((g) => g.mount(a.rack, a.u, 'front'), 'ok.mounted', { u: a.u });
+        else store.getState().setMountPrompt({ rack: a.rack, u: a.u });
+      }
       return;
     }
     case 'port': {
-      const session = s.session;
       if (!session) return;
       const hand = session.hand;
-      if (hand?.kind === 'lead') {
+      const { device, port } = splitPortRef(a.port);
+      const model = session.engine.model(device);
+      const kind = model ? findPortModel(model, port)?.kind : undefined;
+      if (hand?.kind === 'optic' && kind === 'sfp-cage' && !session.engine.opticAt(a.port)) {
+        store.getState().run((g) => g.fitOptic(a.port), 'ok.opticFitted');
+      } else if (kind === 'console') {
+        worldUi.setState({ info: { id: t.id, x: env.at.x, y: env.at.y } });
+      } else if (hand?.kind === 'lead') {
         store.getState().run((g) => g.plug(a.port), 'ok.pluggedFirst');
       } else if (
         hand?.kind === 'cable-end' &&

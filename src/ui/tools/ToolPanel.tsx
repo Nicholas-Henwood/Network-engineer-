@@ -9,6 +9,8 @@ import { useWorldUi, worldUi } from '../../world/ui-store';
 import { Tablet } from './Tablet';
 import { Certifier } from './Certifier';
 import { LabelMaker } from './LabelMaker';
+import { Cleaner, LightMeter, Scope } from './FibreTools';
+import { ConsoleCable, EsdStrap } from './SmallTools';
 import { Terminal } from '../terminal/Terminal';
 
 const ICON: Record<ToolId, string> = {
@@ -16,6 +18,11 @@ const ICON: Record<ToolId, string> = {
   laptop: '⌨',
   certifier: '⇆',
   'label-maker': '✎',
+  'esd-strap': '⏚',
+  scope: '◉',
+  cleaner: '✦',
+  'light-meter': '☀',
+  'console-cable': '⎓',
 };
 
 function toggleTool(tool: ToolId): void {
@@ -28,12 +35,16 @@ export function ToolButtons() {
   const belt = useGame((s) => s.session?.state.belt ?? []);
   const open = useWorldUi((s) => s.tool);
   return (
-    <div className="flex items-center gap-1" role="toolbar" aria-label={t('hud.tools')}>
+    <div
+      className="flex min-w-0 items-center gap-1 overflow-x-auto"
+      role="toolbar"
+      aria-label={t('hud.tools')}
+    >
       {belt.map((tool) => (
         <button
           key={tool}
           type="button"
-          className={`btn btn-icon ${open === tool ? 'btn-primary' : ''}`}
+          className={`btn btn-icon shrink-0 ${open === tool ? 'btn-primary' : ''}`}
           aria-label={t(`hud.tool.${tool}`)}
           aria-pressed={open === tool}
           title={t(`hud.tool.${tool}`)}
@@ -88,6 +99,11 @@ export function ToolPanel() {
         {tool === 'laptop' && <Terminal />}
         {tool === 'certifier' && <Certifier />}
         {tool === 'label-maker' && <LabelMaker />}
+        {tool === 'esd-strap' && <EsdStrap />}
+        {tool === 'scope' && <Scope />}
+        {tool === 'cleaner' && <Cleaner />}
+        {tool === 'light-meter' && <LightMeter />}
+        {tool === 'console-cable' && <ConsoleCable />}
       </div>
     </section>
   );

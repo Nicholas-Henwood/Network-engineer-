@@ -2,8 +2,9 @@
  * Mission select: which missions are open, and how each one has gone so far.
  *
  * Missions open in play order: the first is always open, and each later one opens when the
- * one before it has been finished (any score). Mastery (80 or more) is shown, but it doesn't
- * gate anything: a player can move on and come back.
+ * one before it has been finished (any score). A mission the player has already started never
+ * locks again, even if a new one is added before it. Mastery (80 or more) is shown, but it
+ * doesn't gate anything: a player can move on and come back.
  */
 import type { Mission } from '../../content/schema';
 import type { MissionProgress, Progress } from '../save/schema';
@@ -25,7 +26,7 @@ export function missionUnlocked(
 ): boolean {
   const i = missions.findIndex((m) => m.id === id);
   if (i < 0) return false;
-  if (i === 0) return true;
+  if (i === 0 || progress.missions[id] !== undefined) return true;
   const prev = missions[i - 1];
   return !!prev && progress.missions[prev.id]?.completed === true;
 }

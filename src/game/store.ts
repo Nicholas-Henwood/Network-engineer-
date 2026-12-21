@@ -5,6 +5,7 @@
  */
 import { createStore } from 'zustand/vanilla';
 import { content } from '../../content';
+import { ToolSchema } from '../../content/schema';
 import { Autosave } from '../save/autosave';
 import { buildExport, parseImport, type ExportFile } from '../save/export-import';
 import { migrate } from '../save/migrations';
@@ -14,6 +15,7 @@ import type { SaveStorage } from '../save/storage';
 import { anchorOf, anchorOfStack, flipped, ROOT, type NavLevel } from './nav';
 import { GameSession, type ActionResult, type SessionSnapshot } from './session';
 import { missionContext, startMission as newMissionSession } from './missions';
+import { pickReview, recordReview } from './reviews';
 import type { Score } from '../curriculum/runner';
 import type { GameState } from './state';
 
@@ -65,6 +67,8 @@ export interface GameStoreActions {
   startFreePlay(): void;
   /** Start a fresh attempt at a mission. */
   startMission(id: string): boolean;
+  /** Start a review shift: an incident the player has the skills for. Null if none is open. */
+  startReview(): string | null;
   /** Close the quiz, score the attempt and record it in progress. */
   finishMission(): ActionResult<Score>;
   /** Leave a finished (or abandoned) attempt: nothing left to continue. */
@@ -122,7 +126,7 @@ export function freePlaySession(now: () => number, onChange: () => void): GameSe
     {
       seed: 1,
       cartRails: ['kx-rails-2u'],
-      belt: ['tablet', 'laptop', 'certifier', 'label-maker'],
+      belt: [...ToolSchema.options],
     },
     { now, onChange },
   );
@@ -276,11 +280,31 @@ export function createGameStore(deps: StoreDeps) {
         return true;
       },
 
+      startReview() {
+        const review = pickReview(get().progress);
+        if (!review) return null;
+        const shifts = get().progress.reviews[review.id]?.shifts ?? 0;
+        const session = newMissionSession(review.id, { now, onChange: changed }, shifts + 1);
+        if (!session) return null;
+        const meta: ActiveMeta = {
+          missionId: review.id,
+          attemptId: `att-${review.id}-${now().toString(36)}`,
+          startedAt: now(),
+        };
+        attach(session, meta, [ROOT]);
+        return review.id;
+      },
+
       finishMission() {
         const r = get().run((s) => s.finishMission());
         const id = get().active?.missionId;
         if (!r.ok || !id) return r;
         const score = r.value;
+        if (get().session?.mission?.review) {
+          set((s) => ({ progress: recordReview(s.progress, id, score.total) }));
+          autosave.schedule();
+          return r;
+        }
         set((s) => {
           const prev = s.progress.missions[id];
           return {
@@ -334,7 +358,8 @@ export function createGameStore(deps: StoreDeps) {
         if (!session || screen !== 'game') return;
         const phase = session.phase;
         if (phase !== null && phase !== 'do' && phase !== 'verify') return;
-        session.tick(ms);
+        // The building did something by itself (a generator started): the scene must show it.
+        if (session.tick(ms)) changed();
         set((s) => ({ clock: s.clock + 1 }));
       },
 

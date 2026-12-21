@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../../i18n';
-import { crumbLabel, heldName } from '../labels';
+import { crumbLabel, heldName, opticName } from '../labels';
 import { sideOf } from '../../game/nav';
 import type { ActionResult, GameSession } from '../../game/session';
 import { rig, useWorldUi, worldUi } from '../../world/ui-store';
@@ -12,6 +12,7 @@ import { goBack, goBackTo, exitGame } from '../history';
 import { gameStore, useGame, useMode } from '../hooks';
 import { frameStats } from '../../world/frame-stats';
 import { ToolButtons, ToolPanel } from '../tools/ToolPanel';
+import { Mentor, OverlayButton, OverlayLegend, PointPanel } from './Floor';
 
 function TopBar() {
   const t = useT();
@@ -186,6 +187,7 @@ function ViewControls() {
           <span aria-hidden="true">⇄</span>
         </button>
       )}
+      <OverlayButton />
       <button
         type="button"
         className="btn btn-icon"
@@ -269,6 +271,13 @@ function CartItems({
       take: taker((s) => s.pickUp({ kind: 'lead', cable }), onTaken),
     });
   }
+  for (const optic of session.cartOptics()) {
+    items.push({
+      key: `o:${optic}`,
+      label: opticName(session, optic),
+      take: taker((s) => s.pickUp({ kind: 'optic', optic }), onTaken),
+    });
+  }
   return (
     <div className="space-y-2">
       {items.length === 0 && <p className="text-sm text-slate-400">{t('hud.nothingOnCart')}</p>}
@@ -308,10 +317,11 @@ function StockList({
       </h3>
       <div className={compact ? 'flex flex-wrap gap-1' : 'grid grid-cols-2 gap-1'}>
         {session.site.stock.map((model) => {
-          const m = session.engine.catalogue.cables[model];
-          const short = m
-            ? m.name.replace('patch lead, ', '').replace('Power cord ', 'Power ')
-            : model;
+          const { cables, optics } = session.engine.catalogue;
+          const short = (cables[model]?.name ?? optics?.[model]?.name ?? model)
+            .replace('patch lead, ', '')
+            .replace('fibre lead, ', '')
+            .replace('Power cord ', 'Power ');
           return (
             <button
               key={model}
@@ -407,15 +417,19 @@ function HandAndCart() {
               {t('hud.putBack')}
             </button>
           )}
-          {hand?.kind === 'lead' && (
+          {(hand?.kind === 'lead' || hand?.kind === 'optic') && (
             <button
               type="button"
               className="btn text-xs"
               data-testid="bin-lead"
               title={t('bin.label')}
-              onClick={() => gameStore.getState().run((s) => s.discard(), 'ok.discarded')}
+              onClick={() =>
+                gameStore
+                  .getState()
+                  .run((s) => s.discard(), hand.kind === 'lead' ? 'ok.discarded' : 'ok.opticBinned')
+              }
             >
-              {t('bin.throw')}
+              {t(hand.kind === 'lead' ? 'bin.throw' : 'bin.throwOptic')}
             </button>
           )}
         </div>
@@ -595,8 +609,11 @@ export function Hud() {
       <TopBar />
       <ViewControls />
       <HandAndCart />
+      <OverlayLegend />
+      <Mentor />
       <ToolPanel />
       <FloorPanels />
+      <PointPanel />
       <MountPrompt />
       <Toast />
     </div>

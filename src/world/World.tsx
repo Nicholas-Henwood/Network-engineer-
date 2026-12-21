@@ -154,7 +154,7 @@ export function World() {
     if (!frame) return;
     rig.goTo(frame, !firstFrame.current);
     firstFrame.current = false;
-    worldUi.setState({ info: null, panel: null });
+    worldUi.setState({ info: null, panel: null, point: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [levelKey, session]);
 

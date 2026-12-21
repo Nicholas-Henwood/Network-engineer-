@@ -15,7 +15,7 @@
     "installIos": "To install: tap Share, then “Add to Home Screen”.",
     "install": "Install the game",
     "saveError": "We couldn't read your save ({{error}}). You can import a save file instead.",
-    "phaseNote": "Phase 1 preview: Act 1 has three missions in Hall A. Free play lets you look around with every tool.",
+    "phaseNote": "Phase 2 preview: Acts 0 to 3 at JNB1. Free play lets you look around with every tool.",
     "missionName": {
       "free-play": "Free play, Hall A"
     },
@@ -98,7 +98,8 @@
       "device": "{{name}}",
       "rails": "{{name}}",
       "lead": "{{name}}",
-      "cable-end": "Loose end of {{name}}"
+      "cable-end": "Loose end of {{name}}",
+      "optic": "{{name}}"
     },
     "putBack": "Put on cart",
     "cart": "Cart",
@@ -117,7 +118,12 @@
       "tablet": "Tablet",
       "laptop": "Laptop",
       "certifier": "Cable certifier",
-      "label-maker": "Label maker"
+      "label-maker": "Label maker",
+      "esd-strap": "ESD strap",
+      "scope": "Fibre inspection scope",
+      "cleaner": "Fibre cleaner",
+      "light-meter": "Fibre light tester",
+      "console-cable": "Console cable"
     },
     "closeTool": "Close",
     "notOnBelt": "Not on your belt for this job."
@@ -134,7 +140,11 @@
     "port": "{{port}} on {{device}}",
     "button": "Power button on {{device}}",
     "slot": "Fit at U{{u}}–U{{top}}",
-    "locked": "Opens in Act {{act}}"
+    "locked": "Opens in Act {{act}}",
+    "point": "{{name}}",
+    "pointHidden": "Marked area {{n}}: name this space",
+    "pointDone": "{{name}} (done)",
+    "plant": "{{name}}"
   },
   "info": {
     "plugged": "Plugged: {{cable}}",
@@ -159,7 +169,8 @@
       "c13-outlet": "Power outlet (C13)",
       "sfp-cage": "SFP+ cage",
       "console": "Console port",
-      "decor": ""
+      "decor": "",
+      "lc-duplex": "LC duplex fibre port"
     },
     "portLabel": "Printed on the faceplate: {{label}}",
     "placedAt": "Mounted at U{{u}}{{top}}",
@@ -171,7 +182,17 @@
     "linkUp": "Link up, {{speed}}",
     "linkDown": "Link down",
     "unitMain": "main",
-    "unitRemote": "remote"
+    "unitRemote": "remote",
+    "trunk": "Behind it: {{fibre}} fibre trunk, {{m}} m, to {{port}}",
+    "optic": "Transceiver: {{name}}",
+    "noOptic": "No transceiver fitted",
+    "fitOptic": "Fit the transceiver here",
+    "removeOptic": "Take the transceiver out",
+    "psuFault": "The fault light is on: this power supply has failed.",
+    "swapPsu": "Swap power supply {{n}} for the spare",
+    "lightHere": "{{unit}} plugged in",
+    "collectLight": "Take the {{unit}} back",
+    "placeLight": "Plug in the {{unit}}"
   },
   "mount": {
     "question": "Which way should {{device}} face?",
@@ -197,7 +218,19 @@
     "certifierCollected": "Certifier unit back on your belt.",
     "discarded": "Lead thrown away in the faulty-items bin.",
     "verified": "Work checked.",
-    "leadFree": "Both ends are out: the whole lead is in your hand."
+    "leadFree": "Both ends are out: the whole lead is in your hand.",
+    "opticFitted": "Transceiver fitted.",
+    "opticRemoved": "Transceiver out. It’s in your hand.",
+    "opticBinned": "Transceiver put in the faulty-items bin.",
+    "psuSwapped": "New power supply fitted. Plug its cord back in.",
+    "cleaned": "End {{n}} cleaned once. Look at it again to be sure.",
+    "flipped": "The two fibres at end {{n}} have changed places.",
+    "lightPlaced": "Connected.",
+    "lightCollected": "Back on your belt.",
+    "strapOn": "Strap on, and clipped to earth.",
+    "strapOff": "Strap off.",
+    "consoleOn": "Console cable plugged into {{device}}.",
+    "consoleOff": "Console cable unplugged."
   },
   "reason": {
     "unknown-device": "That device isn't here.",
@@ -266,7 +299,12 @@
     "unknown-check": "That task isn't part of this job.",
     "no-more-hints": "No more hints for this task.",
     "unknown-item": "That question isn't in this quiz.",
-    "answered": "You've already answered that one."
+    "answered": "You've already answered that one.",
+    "no-tool": "You don't have that tool with you.",
+    "needs-console": "It has no address yet, so the network can’t reach it. Use the console cable.",
+    "tester-busy": "That unit is already connected somewhere. Collect it first.",
+    "tester-not-placed": "Connect both units first: the light source at one end and the meter at the other.",
+    "unknown-point": "There's nothing to decide there."
   },
   "pwa": {
     "update": "A new version is ready.",
@@ -285,7 +323,7 @@
     "toWork": "Start the job",
     "learnTitle": "Before you start",
     "verifyTitle": "Check your work",
-    "waited": "You watched the port counters for {{s}} s of game time.",
+    "waited": "You watched for {{s}} s of game time while things settled.",
     "pass": "Done",
     "fail": "Not yet",
     "backToWork": "Back to work",
@@ -305,7 +343,8 @@
       "core": "Core tasks",
       "tidiness": "Tidiness",
       "quiz": "Quiz",
-      "penalty": "Hints used"
+      "penalty": "Hints used",
+      "late": "Over time"
     },
     "realWorld": "In the real world",
     "howItWent": "How it went",
@@ -340,7 +379,27 @@
       "still-in-service": "The faulty lead is still in use.",
       "not-run": "You haven't run that command.",
       "no-evidence": "Your log doesn't show that step.",
-      "too-late": "That came after the change, not before it."
+      "too-late": "That came after the change, not before it.",
+      "not-answered": "Not decided yet.",
+      "wrong-answer": "That wasn’t the right decision.",
+      "not-first-try": "Not right the first time.",
+      "fault-present": "The fault is still there.",
+      "too-warm": "The air going in is still too warm.",
+      "not-on-utility": "The site isn’t back on grid power.",
+      "not-inspected": "An end hasn’t passed an inspection since it was last handled.",
+      "optic-weak": "The light level is still too low.",
+      "wrong-vlan": "The port is in the wrong VLAN.",
+      "not-a-trunk": "The port isn’t a trunk.",
+      "vlan-missing": "A VLAN is missing.",
+      "vlan-extra": "It carries VLANs it shouldn’t.",
+      "ping-worked": "They can still reach each other.",
+      "stp-off": "Spanning tree is off.",
+      "storm": "The storm is still raging.",
+      "bond-down": "The bond doesn’t have all its links.",
+      "not-saved": "The configuration isn’t saved.",
+      "wrong-name": "It has the wrong name.",
+      "no-address": "It doesn’t have the right address.",
+      "ssh-refused": "It can’t be reached over SSH."
     }
   },
   "tablet": {
@@ -365,7 +424,8 @@
     "rails": "rails ({{kit}})",
     "exportNote": "Export a save file to keep your progress and your full evidence log.",
     "export": "Export save file",
-    "exported": "Save file downloaded."
+    "exported": "Save file downloaded.",
+    "trace": "Tracer"
   },
   "terminal": {
     "title": "Terminal",
@@ -437,7 +497,8 @@
   },
   "bin": {
     "label": "Faulty-items bin",
-    "throw": "Bin this lead"
+    "throw": "Bin this lead",
+    "throwOptic": "Bin it"
   },
   "exportReminder": {
     "title": "Act {{act}} finished",
@@ -570,6 +631,159 @@
       "vlanNameValue": "The new name",
       "write": "Save the configuration",
       "writeMemory": "Save the running configuration for start-up"
+    }
+  },
+  "point": {
+    "title": "What is this space?"
+  },
+  "mentor": {
+    "ok": "Got it",
+    "said": "What {{name}} told you"
+  },
+  "review": {
+    "title": "Review shift",
+    "about": "A quick incident that uses something you’ve already learnt. It never changes your mission scores.",
+    "start": "Take a review shift",
+    "aShift": "a review shift",
+    "name": "Review shift: {{title}}",
+    "done_one": "{{count}} shift worked so far.",
+    "done_other": "{{count}} shifts worked so far.",
+    "box": "Time box: {{min}} minutes of game time. Every minute over costs points.",
+    "left": "{{min}} min left",
+    "over": "{{min}} min over time",
+    "coreMissing": "Some core tasks aren’t done. If you close the job now, they score nothing.",
+    "finish": "Close the job",
+    "another": "Another shift"
+  },
+  "overlay": {
+    "air": "Air temperature",
+    "zones": "Security zones",
+    "show": {
+      "air": "Show air temperatures",
+      "zones": "Show security zones",
+      "none": "Turn the overlay off"
+    },
+    "rackTemp": "{{rack}}: in {{inlet}} °C, out {{exhaust}} °C",
+    "zone": {
+      "public": "open to visitors",
+      "controlled": "badge needed",
+      "white-space": "badge and escort or permit"
+    }
+  },
+  "plant": {
+    "electrician": "Electrician only: look and report, but don’t touch.",
+    "state": {
+      "unknown": "No reading",
+      "utilityOn": "Grid power: on",
+      "utilityOff": "Grid power: off",
+      "generator": {
+        "stopped": "Stopped, ready to start",
+        "starting": "Starting",
+        "running": "Running",
+        "cooling": "Cooling down with no load",
+        "failed": "Failed to start"
+      },
+      "ats": {
+        "utility": "Switched to the grid",
+        "generator": "Switched to the generators",
+        "open": "Open: neither source is connected"
+      },
+      "ups": {
+        "online": "Online, feeding {{kw}} kW",
+        "battery": "On battery: {{kw}} kW, about {{min}} min left",
+        "off": "Off: battery empty"
+      },
+      "boardOn": "Feed {{feed}} live, {{kw}} kW",
+      "boardOff": "Feed {{feed}} dead"
+    }
+  },
+  "strap": {
+    "intro": "The strap keeps you at the same electrical level as the rack, so static can’t jump from your hand into a circuit board. Clip it to bare earthed metal.",
+    "on": "You’re wearing the strap.",
+    "off": "The strap is on your belt.",
+    "putOn": "Put it on and clip it to earth",
+    "takeOff": "Take it off"
+  },
+  "console": {
+    "intro": "This cable runs from your laptop to a switch’s console port. It works even when the switch has no address or no network.",
+    "at": "Plugged into {{device}}.",
+    "open": "Open the terminal",
+    "unplug": "Unplug the console cable",
+    "plug": "Plug the console cable into {{device}}",
+    "goToRack": "Go to a rack that has a switch in it first.",
+    "here": "Your console cable is plugged in here",
+    "free": "Nothing is plugged in"
+  },
+  "fibre": {
+    "holdLead": "Hold a fibre lead first: unplug an end, or take a lead from the cart or the shelf.",
+    "scopeIntro": "The scope magnifies the end of a fibre connector. Only look at a lead whose other end isn’t live. Hold the lead, then look at each end.",
+    "look": "Look at end {{n}}",
+    "face": {
+      "clean": "Clean: no marks on the glass.",
+      "dust": "Dust on the glass.",
+      "oil": "A greasy smear on the glass, probably from a finger.",
+      "damaged": "A scratch right across the glass. Cleaning won’t fix it."
+    },
+    "cleanerIntro": "One pass lifts dust. Grease smears first, so it often needs a second pass. Always look again after cleaning.",
+    "clean": "Clean end {{n}}",
+    "lightIntro": "The source sends light in at one end and the meter reads what comes out at the other. Both ends must be free of equipment.",
+    "source": "Light source",
+    "meter": "Power meter",
+    "onLead": "On a loose {{name}}",
+    "onLeadFrom": "On the {{name}} that runs from {{port}}",
+    "putOn": "Connect to end {{n}} of the lead in my hand",
+    "lightPlace": "Connect each unit to a lead end in your hand, or to an empty fibre panel port from its card.",
+    "testLoss": "Measure the loss",
+    "testVfl": "Red light: check the polarity",
+    "lossTest": "Loss",
+    "vflTest": "Polarity",
+    "inHand": "The lead in your hand",
+    "flip": "Swap the two fibres in the clip at end {{n}}",
+    "result": {
+      "noLight": "No light: these two ends aren’t the same run.",
+      "noGlow": "Nothing glows: these two ends aren’t the same run.",
+      "crossed": "Red light into fibre 1 comes out of fibre {{n}}: transmit reaches receive.",
+      "straight": "Red light into fibre 1 comes out of fibre {{n}}: transmit would reach transmit.",
+      "loss": "{{loss}} dB lost over {{m}} m and {{connectors}} connections. The budget is {{budget}} dB."
+    }
+  },
+  "tracer": {
+    "title": "Tracer",
+    "intro": "Follow one ping, step by step. The cables each step uses light up yellow in the racks.",
+    "from": "From",
+    "to": "To",
+    "go": "Trace a ping",
+    "step": "Step {{n}} of {{total}}",
+    "prev": "Previous",
+    "next": "Next",
+    "frame": {
+      "arp-request": "the question “who has this address?”",
+      "arp-reply": "the answer “that address is mine”",
+      "echo-request": "the ping",
+      "echo-reply": "the ping’s reply"
+    },
+    "action": {
+      "send": "{{device}} sends {{what}}.",
+      "flood": "{{device}} floods {{what}} out of every other port in the VLAN.",
+      "forward": "{{device}} sends {{what}} out of the one port where it learned the address.",
+      "accept": "{{device}} receives {{what}}. It was meant for this device.",
+      "ignore": "{{device}} hears {{what}} and ignores it: it’s for someone else.",
+      "loop": "{{device}} gets {{what}} back again and floods it again. That’s a loop."
+    },
+    "in": "Came in on {{iface}}.",
+    "vlan": "In VLAN {{vlan}}.",
+    "learned": "Learned: {{mac}} is reached through {{iface}}.",
+    "out": "Out of {{iface}}, untagged, to {{to}} {{toIface}}.",
+    "outTagged": "Out of {{iface}}, tagged VLAN {{tag}}, to {{to}} {{toIface}}.",
+    "blocked": "Not sent out of {{list}}: spanning tree is blocking it.",
+    "otherVlan": "Not sent out of {{list}}: that link doesn’t carry this VLAN.",
+    "end": {
+      "reply": "The ping gets there and the reply comes back.",
+      "no-ip": "The sender has no IP address.",
+      "other-network": "The address is in another network, and there’s no router to take it there.",
+      "no-link": "The sender has no working link.",
+      "no-answer": "Nobody with that address hears the question.",
+      "storm": "The question goes round and round and never stops: a broadcast storm."
     }
   }
 }

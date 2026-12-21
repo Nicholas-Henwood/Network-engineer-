@@ -15,7 +15,7 @@ function ctx(s: GameSession): TargetContext {
     engine: s.engine,
     hand: s.hand,
     cartAt: s.state.cart.at,
-    cartParked: room.cart.parked,
+    cartParked: room.cart!.parked,
   };
 }
 
@@ -58,7 +58,9 @@ describe('targets per level', () => {
     expect(ids).toContain('port:a01-pdu-a:OUT06');
     expect(ids).toContain('port:srv-01:PSU1');
     expect(ids).not.toContain('button:srv-01');
-    expect(ids).not.toContain('port:a01-sw1:Ethernet1/50');
+    // Transceiver cages and the console port take plugs too.
+    expect(ids).toContain('port:a01-sw1:Ethernet1/50');
+    expect(ids).toContain('port:a01-sw1:console');
   });
 
   it('rack front: the server power button, no PDUs', () => {

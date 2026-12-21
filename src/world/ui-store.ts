@@ -7,6 +7,7 @@ import { useStore } from 'zustand';
 import { CameraRig } from './camera/rig';
 import type { ScreenTarget } from './targets/layout';
 import type { ToolId } from '../game/state';
+import type { Overlay } from './overlays';
 
 export interface DragLine {
   fromId: string;
@@ -20,6 +21,12 @@ export interface WorldUi {
   /** Info card for a target, anchored at a screen point. */
   info: { id: string; x: number; y: number; keyboard?: boolean } | null;
   panel: 'cart' | 'shelf' | null;
+  /** The point whose question is open. */
+  point: string | null;
+  /** Floor-plan overlay. */
+  overlay: Overlay;
+  /** Cables and permanent links the packet tracer lights up. */
+  lit: readonly string[];
   /** The tool panel open beside the view (tablet, laptop, certifier, label maker). */
   tool: ToolId | null;
   hoverId: string | null;
@@ -33,6 +40,9 @@ export interface WorldUi {
 export const worldUi = createStore<WorldUi>()(() => ({
   info: null,
   panel: null,
+  point: null,
+  overlay: 'none',
+  lit: [],
   tool: null,
   hoverId: null,
   focusId: null,
@@ -49,5 +59,5 @@ export function useWorldUi<T>(selector: (s: WorldUi) => T): T {
 export const rig = new CameraRig();
 
 export function closeOverlays(): void {
-  worldUi.setState({ info: null, panel: null, drag: null });
+  worldUi.setState({ info: null, panel: null, point: null, drag: null });
 }

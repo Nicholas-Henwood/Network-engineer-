@@ -21,6 +21,11 @@ export function crumbLabel(level: NavLevel, session: GameSession, t: Translate):
   }
 }
 
+export function opticName(session: GameSession, id: string): string {
+  const o = session.engine.optic(id);
+  return (o ? session.engine.catalogue.optics?.[o.model]?.name : undefined) ?? id;
+}
+
 export function heldName(held: Held, session: GameSession, t: Translate): string {
   const { engine } = session;
   switch (held.kind) {
@@ -38,5 +43,7 @@ export function heldName(held: Held, session: GameSession, t: Translate): string
       const name = m?.name ?? held.cable;
       return held.kind === 'lead' ? name : t('hud.held.cable-end', { name });
     }
+    case 'optic':
+      return opticName(session, held.optic);
   }
 }

@@ -53,7 +53,7 @@ export type ObjectiveMap = z.infer<typeof ObjectiveMapSchema>;
 const PortModelSchema = z.strictObject({
   name: z.string().min(1),
   label: z.string().regex(/^[A-Z0-9-]+$/),
-  kind: z.enum(['rj45', 'c13-outlet', 'c14-inlet', 'sfp-cage', 'console', 'decor']),
+  kind: z.enum(['rj45', 'c13-outlet', 'c14-inlet', 'sfp-cage', 'lc-duplex', 'console', 'decor']),
   role: z.enum(['network', 'passive', 'power-in', 'power-out', 'mgmt', 'decor']),
   face: z.enum(['front', 'back']),
   xMm: z.number().min(0),
@@ -103,13 +103,31 @@ export const DeviceModelSchema = z
       ctx.addIssue({ code: 'custom', message: `${m.id} is zero-U` });
   });
 
+const FibreTypeSchema = z.enum(['om3', 'om4', 'os2']);
+const PlugSchema = z.enum(['rj45', 'c13', 'c14', 'lc']);
+
 export const CableModelSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
   kind: z.enum(['patch', 'power']),
   category: z.enum(['cat5e', 'cat6', 'cat6a']).optional(),
-  plugs: z.tuple([z.enum(['rj45', 'c13', 'c14']), z.enum(['rj45', 'c13', 'c14'])]),
+  fibre: FibreTypeSchema.optional(),
+  plugs: z.tuple([PlugSchema, PlugSchema]),
   lengthM: z.number().positive(),
+  colour: z.string(),
+});
+
+export const OpticModelSchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  short: z.string().optional(),
+  fibre: z.enum(['multimode', 'singlemode']),
+  wavelengthNm: z.number().positive(),
+  speed: z.union([z.literal(100), z.literal(1000), z.literal(10000)]),
+  reachM: z.partialRecord(FibreTypeSchema, z.number().positive()),
+  txDbm: z.number(),
+  txMinDbm: z.number(),
+  rxMinDbm: z.number(),
   colour: z.string(),
 });
 
@@ -120,6 +138,7 @@ export const CatalogueSchema = z.strictObject({
     z.string(),
     z.strictObject({ id: z.string(), name: z.string(), heightU: z.number().int().positive() }),
   ),
+  optics: z.record(z.string(), OpticModelSchema).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -143,6 +162,98 @@ const DeviceLocationSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('store'), place: z.string() }),
 ]);
 
+const FaceSchema = z.enum(['clean', 'dust', 'oil', 'damaged']);
+const VlanSchema = z.number().int().min(1).max(4094);
+
+/** Mirrors the engine's `Fault`. */
+export const FaultSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('split-pair'), cable: z.string() }),
+  z.strictObject({
+    kind: z.literal('dirty-end'),
+    cable: z.string(),
+    end: z.enum(['a', 'b']),
+    soil: z.enum(['dust', 'oil', 'damaged']),
+  }),
+  z.strictObject({ kind: z.literal('polarity'), cable: z.string(), port: PortRefSchema }),
+  z.strictObject({
+    kind: z.literal('failing-optic'),
+    port: PortRefSchema,
+    fadedDb: z.number().positive(),
+    fadeDbPerHour: z.number().min(0).exactOptional(),
+  }),
+  z.strictObject({
+    kind: z.literal('wrong-vlan'),
+    port: PortRefSchema,
+    vlan: VlanSchema,
+    right: VlanSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('loop'),
+    cable: z.string(),
+    model: z.string(),
+    a: PortRefSchema,
+    b: PortRefSchema,
+    stpOff: z.array(z.string()),
+  }),
+  z.strictObject({ kind: z.literal('failed-psu'), device: z.string(), psu: z.number().int() }),
+  z.strictObject({ kind: z.literal('missing-blank'), device: z.string(), place: z.string() }),
+  z.strictObject({ kind: z.literal('backwards'), device: z.string() }),
+]);
+
+/** Mirrors the engine's `ConfigChange`. */
+export const ConfigChangeSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('vlan'),
+    vlan: VlanSchema,
+    name: z.string().exactOptional(),
+  }),
+  z.strictObject({
+    kind: z.literal('switchport'),
+    port: z.string(),
+    set: z.strictObject({
+      mode: z.enum(['access', 'trunk']).exactOptional(),
+      access: VlanSchema.exactOptional(),
+      native: VlanSchema.exactOptional(),
+      allowed: z.array(VlanSchema).nullable().exactOptional(),
+      group: z.number().int().nullable().exactOptional(),
+    }),
+  }),
+  z.strictObject({
+    kind: z.literal('stp'),
+    enabled: z.boolean().exactOptional(),
+    priority: z.number().int().exactOptional(),
+  }),
+  z.strictObject({
+    kind: z.literal('address'),
+    vlan: VlanSchema,
+    addr: z.string(),
+    prefix: z.number().int(),
+  }),
+  z.strictObject({ kind: z.literal('user'), name: z.string(), secret: z.string() }),
+  z.strictObject({ kind: z.literal('keys') }),
+  z.strictObject({ kind: z.literal('ssh'), on: z.boolean() }),
+]);
+
+const FacilitySpecSchema = z.strictObject({
+  baseLoadW: z.number().min(0),
+  confirmMs: z.number().positive(),
+  startMs: z.number().positive(),
+  returnMs: z.number().positive(),
+  cooldownMs: z.number().positive(),
+  generators: z.array(z.string()).min(1),
+  ups: z.strictObject({ capacityWh: z.number().positive(), rechargeW: z.number().positive() }),
+});
+
+const EnvSpecSchema = z.strictObject({
+  supplyC: z.number(),
+  openUPerKwC: z.number().min(0),
+  maxRecirculationC: z.number().min(0),
+  reversedPerKwC: z.number().min(0),
+  maxReversedC: z.number().min(0),
+  exhaustPerKwC: z.number().min(0),
+  settleMs: z.number().positive(),
+});
+
 export const SetupOpSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('device'),
@@ -156,6 +267,8 @@ export const SetupOpSchema = z.discriminatedUnion('op', [
       .optional(),
     feed: z.enum(['A', 'B']).optional(),
     trafficFps: z.number().min(0).optional(),
+    /** A switch out of the box: nothing saved, so it starts with factory settings. */
+    factory: z.boolean().optional(),
   }),
   z.strictObject({
     op: z.literal('rails'),
@@ -170,7 +283,45 @@ export const SetupOpSchema = z.discriminatedUnion('op', [
     a: PortRefSchema.optional(),
     b: PortRefSchema.optional(),
     fault: z.strictObject({ kind: z.literal('split-pair') }).optional(),
+    faces: z.strictObject({ a: FaceSchema, b: FaceSchema }).optional(),
+    flipped: z.boolean().optional(),
   }),
+  z.strictObject({ op: z.literal('removeCable'), cable: z.string() }),
+  z.strictObject({
+    op: z.literal('address'),
+    device: z.string(),
+    ip: z
+      .strictObject({ iface: z.string(), addr: z.string(), prefix: z.number().int() })
+      .nullable(),
+  }),
+  z.strictObject({
+    op: z.literal('fibreTrunk'),
+    a: PortRefSchema,
+    b: PortRefSchema,
+    lengthM: z.number().positive(),
+    fibre: FibreTypeSchema,
+    splices: z.number().int().min(0).optional(),
+    straight: z.boolean().optional(),
+  }),
+  z.strictObject({
+    op: z.literal('optic'),
+    id: z.string().optional(),
+    model: z.string(),
+    port: PortRefSchema,
+  }),
+  z.strictObject({
+    op: z.literal('configure'),
+    device: z.string(),
+    changes: z.array(ConfigChangeSchema),
+  }),
+  z.strictObject({
+    op: z.literal('bond'),
+    device: z.string(),
+    name: z.string(),
+    members: z.array(z.string()).min(2),
+  }),
+  /** Put in a fault from the fault library. */
+  z.strictObject({ op: z.literal('inject'), fault: FaultSchema }),
   z.strictObject({
     op: z.literal('permanentLink'),
     a: PortRefSchema,
@@ -235,12 +386,24 @@ export const SiteSchema = z.strictObject({
       building: z.string(),
       coldAisles: z.array(Rect),
       hotAisles: z.array(Rect),
-      cart: z.strictObject({
-        id: z.string(),
-        parked: z.strictObject({ x: z.number(), z: z.number() }),
-      }),
-      shelf: z.strictObject({ x: z.number(), z: z.number() }),
+      cart: z
+        .strictObject({
+          id: z.string(),
+          parked: z.strictObject({ x: z.number(), z: z.number() }),
+        })
+        .optional(),
+      shelf: z.strictObject({ x: z.number(), z: z.number() }).optional(),
       door: z.strictObject({ x: z.number(), z: z.number() }),
+      /** Furniture and fixtures, drawn as plain blocks. */
+      props: z
+        .array(
+          Rect.extend({
+            h: z.number().positive(),
+            colour: z.string(),
+            label: z.string().optional(),
+          }),
+        )
+        .optional(),
     }),
   ),
   layout: z.strictObject({
@@ -271,8 +434,36 @@ export const SiteSchema = z.strictObject({
   lockedRacks: z.array(z.string()),
   /** Starting state shared by every mission at this site. */
   base: z.array(SetupOpSchema),
-  /** Cable models available on the stock shelf. */
+  /** Cable and transceiver models available on the stock shelf. */
   stock: z.array(z.string()),
+  /** The building's power chain, and the air model of the racks. */
+  facility: FacilitySpecSchema.optional(),
+  environment: EnvSpecSchema.optional(),
+  /** Equipment in the plant room, in the order the power flows through it. */
+  plant: z
+    .array(
+      Rect.extend({
+        id: z.string(),
+        room: z.string(),
+        name: z.string(),
+        kind: z.enum(['utility', 'generator', 'ats', 'ups', 'distribution']),
+        /** Generator id, or the feed of a UPS or distribution board. */
+        unit: z.string().optional(),
+        h: z.number().positive(),
+        about: z.string().min(20),
+      }),
+    )
+    .optional(),
+  /** Security zones, for the floor-plan overlay. `room` is null on the site map. */
+  zones: z
+    .array(
+      Rect.extend({
+        room: z.string().nullable(),
+        level: z.enum(['public', 'controlled', 'white-space']),
+        name: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type Site = z.infer<typeof SiteSchema>;
 
@@ -415,6 +606,94 @@ export const CheckSchema = z.discriminatedUnion('type', [
     forMs: z.number().int().positive(),
   }),
   z.strictObject({ ...checkBase, type: z.literal('cableOutOfService'), cable: z.string() }),
+  /** The latest answer at a point is this one. */
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('answered'),
+    point: z.string(),
+    option: z.string(),
+  }),
+  /** Every one of these points was answered rightly at the first try. */
+  z.strictObject({ ...checkBase, type: z.literal('firstTry'), points: z.array(z.string()).min(1) }),
+  /** The evidence log has entries matching each expression, in this order. */
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('happened'),
+    evidence: z.array(z.string()).min(1),
+  }),
+  z.strictObject({ ...checkBase, type: z.literal('faultCleared'), fault: FaultSchema }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('inletBelow'),
+    rack: z.string(),
+    maxC: z.number(),
+  }),
+  /** The hall is back on the utility supply, with nothing running on battery. */
+  z.strictObject({ ...checkBase, type: z.literal('onUtility') }),
+  /** Every lead end on the channel has a passing scope test since it was last touched. */
+  z.strictObject({ ...checkBase, type: z.literal('endsInspected'), port: PortRefSchema }),
+  /** The latest light test on this channel's fibre passed. */
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('fibreTested'),
+    port: PortRefSchema,
+    test: z.enum(['loss', 'vfl']),
+  }),
+  z.strictObject({ ...checkBase, type: z.literal('opticHealthy'), port: PortRefSchema }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('accessVlan'),
+    port: PortRefSchema,
+    vlan: VlanSchema,
+  }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('trunkCarries'),
+    port: PortRefSchema,
+    vlans: z.array(VlanSchema).min(1),
+    /** Nothing else may be allowed on it. */
+    only: z.boolean().default(false),
+  }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('pingFails'),
+    from: z.string(),
+    to: z.string(),
+  }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('stpOn'),
+    devices: z.array(z.string()).min(1),
+  }),
+  z.strictObject({ ...checkBase, type: z.literal('noStorm') }),
+  /** This server's bond is one link on this many working members. */
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('bondUp'),
+    device: z.string(),
+    members: z.number().int().min(1),
+  }),
+  z.strictObject({ ...checkBase, type: z.literal('configSaved'), device: z.string() }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('hostnameIs'),
+    device: z.string(),
+    hostname: z.string(),
+  }),
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('managementIp'),
+    device: z.string(),
+    vlan: VlanSchema,
+    addr: z.string(),
+  }),
+  /** An SSH session from one device to the other opens, and the other has a local user. */
+  z.strictObject({
+    ...checkBase,
+    type: z.literal('sshWorks'),
+    from: z.string(),
+    to: z.string(),
+  }),
   z.strictObject({
     ...checkBase,
     type: z.literal('methodBefore'),
@@ -430,6 +709,83 @@ export const CheckSchema = z.discriminatedUnion('type', [
 export type Check = z.infer<typeof CheckSchema>;
 export type CheckInput = z.input<typeof CheckSchema>;
 
+// ---------------------------------------------------------------------------
+// Points: places to stop and decide something, and the mentor's lines
+// ---------------------------------------------------------------------------
+
+/**
+ * A place on a floor plan where the player answers a question or does something that isn't
+ * hands-on engine work: signing a log, opening a door, reporting a hazard, naming a space.
+ */
+export const PointSchema = Rect.extend({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  room: z.string(),
+  /** Name of the place, on the floor plan and in the target's label. */
+  name: z.string().min(2),
+  /** Hide the name until it is answered rightly (naming the spaces). */
+  hidden: z.boolean().default(false),
+  /** Block drawn at the point; a marked area on the floor without one. */
+  h: z.number().positive().optional(),
+  colour: z.string().default('#c98a2b'),
+  prompt: z.string().min(10),
+  options: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        text: z.string().min(2),
+        /** What happens, or why it was right or wrong. */
+        reply: z.string().min(5),
+        right: z.boolean().default(false),
+        /** Not possible until the latest answer at another point is this one. */
+        needs: z
+          .array(
+            z.strictObject({ point: z.string(), option: z.string(), otherwise: z.string().min(5) }),
+          )
+          .default([]),
+        effect: z.enum(['utility-fails', 'utility-returns']).optional(),
+      }),
+    )
+    .min(2)
+    .max(6),
+});
+export type Point = z.infer<typeof PointSchema>;
+
+export const ToolSchema = z.enum([
+  'tablet',
+  'laptop',
+  'certifier',
+  'label-maker',
+  'esd-strap',
+  'scope',
+  'cleaner',
+  'light-meter',
+  'console-cable',
+]);
+
+const ScenarioSchema = z.strictObject({
+  site: z.string(),
+  seed: z.number().int(),
+  setup: z.array(SetupOpSchema),
+  /** Rail kits waiting on the cart. */
+  cartRails: z.array(z.string()).default([]),
+  /** Tools on the belt at the start. */
+  belt: z.array(ToolSchema).max(6).default(['tablet', 'laptop', 'certifier', 'label-maker']),
+  points: z.array(PointSchema).default([]),
+  /**
+   * What the mentor says, once each, when a log entry matches: `<kind> <what>`, as in method
+   * checks (`^note generatorRunning`).
+   */
+  mentor: z.array(z.strictObject({ on: z.string(), say: z.string().min(10) })).default([]),
+});
+
+const BriefingSchema = z.strictObject({
+  ticket: z.string(),
+  from: z.string(),
+  customer: z.string(),
+  context: z.string().min(20),
+  task: z.string().min(20),
+});
+
 export const MissionSchema = z.strictObject({
   id: z.string().regex(/^\d+\.\d+$/),
   act: z.number().int().min(0).max(9),
@@ -437,25 +793,8 @@ export const MissionSchema = z.strictObject({
   summary: z.string().min(10),
   objectives: z.array(ObjectiveIdSchema).min(1),
   codex: z.string(),
-  briefing: z.strictObject({
-    ticket: z.string(),
-    from: z.string(),
-    customer: z.string(),
-    context: z.string().min(20),
-    task: z.string().min(20),
-  }),
-  scenario: z.strictObject({
-    site: z.string(),
-    seed: z.number().int(),
-    setup: z.array(SetupOpSchema),
-    /** Rail kits waiting on the cart. */
-    cartRails: z.array(z.string()).default([]),
-    /** Tools on the belt at the start. */
-    belt: z
-      .array(z.enum(['tablet', 'laptop', 'certifier', 'label-maker']))
-      .max(6)
-      .default(['tablet', 'laptop', 'certifier', 'label-maker']),
-  }),
+  briefing: BriefingSchema,
+  scenario: ScenarioSchema,
   checks: z.array(CheckSchema).min(1),
   quiz: z.array(z.string()).min(2),
   quizShown: z.number().int().min(2).max(3).default(3),
@@ -468,6 +807,33 @@ export type MissionInput = z.input<typeof MissionSchema>;
 /** Typed helper for mission files. Validation happens in content tests and at build. */
 export function defineMission(m: MissionInput): MissionInput {
   return m;
+}
+
+// ---------------------------------------------------------------------------
+// Review shifts: short incidents that bring back an earlier skill
+// ---------------------------------------------------------------------------
+
+export const ReviewSchema = z.strictObject({
+  id: z.string().regex(/^review-[a-z0-9-]+$/),
+  /** The mission that taught this skill. The review opens once it is finished. */
+  after: z.string().regex(/^\d+\.\d+$/),
+  title: z.string().min(3),
+  summary: z.string().min(10),
+  objectives: z.array(ObjectiveIdSchema).min(1),
+  codex: z.string(),
+  briefing: BriefingSchema,
+  scenario: ScenarioSchema,
+  /** Time box, in minutes of game time. */
+  minutes: z.number().int().min(2).max(30),
+  checks: z.array(CheckSchema).min(1),
+  debrief: z.strictObject({ realWorld: z.string().min(20) }),
+  sources,
+});
+export type Review = z.infer<typeof ReviewSchema>;
+export type ReviewInput = z.input<typeof ReviewSchema>;
+
+export function defineReview(r: ReviewInput): ReviewInput {
+  return r;
 }
 
 // ---------------------------------------------------------------------------

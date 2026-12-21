@@ -28,7 +28,7 @@ import {
   runningConfig,
   type ConfigChange,
 } from './l2/apply';
-import { isSwitch } from './l2/config';
+import { defaultL2, defaultPort, isSwitch } from './l2/config';
 import { evaluateFabric } from './l2/fabric';
 import { trace, type Trace } from './net/trace';
 import { ageTables, runTraffic } from './l1/traffic';
@@ -122,6 +122,29 @@ export function macFor(deviceId: string, port: string): string {
   const h = hash32(`${deviceId}/${port}`);
   const bytes = [0x02, 0xca, (h >>> 24) & 0xff, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff];
   return bytes.map((b) => b.toString(16).padStart(2, '0')).join(':');
+}
+
+/** Settings put back to their defaults count as not set. */
+function normalised(c: SwitchConfig): SwitchConfig {
+  const l2 = c.l2 ?? defaultL2();
+  const plain = JSON.stringify(sorted(defaultPort()));
+  const ports = Object.fromEntries(
+    Object.entries(l2.ports).filter(([, p]) => JSON.stringify(sorted(p)) !== plain),
+  );
+  const access = c.access ?? { user: null, keys: false, ssh: false, consoleLogin: false };
+  return { ...c, l2: { ...l2, ports }, access };
+}
+
+/** The same value with every object's keys in order, so equal settings compare equal. */
+function sorted(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (v === null || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(o)
+      .sort()
+      .map((k) => [k, sorted(o[k])]),
+  );
 }
 
 function newPortState(adminUp: boolean): PortState {
@@ -419,6 +442,22 @@ export class Engine {
       d.location = location;
       if (powerButton !== undefined) d.powerButton = powerButton;
     },
+    /** Take a cable out of the scenario altogether. */
+    removeCable: (id: string): void => {
+      const c = this.st.cables[id];
+      if (!c) throw new Error(`Unknown cable ${id}`);
+      for (const ref of [c.ends.a, c.ends.b]) {
+        const p = ref ? this.port(ref) : undefined;
+        if (p) p.plug = null;
+      }
+      delete this.st.cables[id];
+    },
+    /** Give a server its address (or take it away with null). */
+    setAddress: (id: string, ip: HostIp | null): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      d.ips = ip ? [ip] : [];
+    },
     /** Put a fault on (or clear it from) an existing cable. */
     setFault: (cableId: string, fault: CableFault | null): void => {
       const c = this.st.cables[cableId];
@@ -464,9 +503,10 @@ export class Engine {
       if (!d) throw new Error(`Unknown device ${id}`);
       d.bond = { name, members };
     },
-    /** Save switches' configurations as they are now. */
-    saveConfigs: (): void => {
-      for (const d of Object.values(this.st.devices)) if (isSwitch(d)) d.startup = runningConfig(d);
+    /** Save switches' configurations as they are now, except these. */
+    saveConfigs: (except: readonly string[] = []): void => {
+      for (const d of Object.values(this.st.devices))
+        if (isSwitch(d) && !except.includes(d.id)) d.startup = runningConfig(d);
     },
     /** Finish set-up: compute derived state without emitting events. */
     done: (): void => {
@@ -557,7 +597,6 @@ export class Engine {
     return ok(dev.powerButton);
   }
 
-  /** Take a new cable from stock. */
   /** Swap a failed power supply for a new one. Its cord must be out first. */
   swapPsu(deviceId: string, psu: number): Result {
     const dev = this.st.devices[deviceId];
@@ -571,6 +610,7 @@ export class Engine {
     return ok();
   }
 
+  /** Take a new cable from stock. */
   createCable(modelId: string): Result<string> {
     if (!this.catalogue.cables[modelId]) return err('unknown-model');
     const id = this.nextId('cable-');
@@ -730,6 +770,16 @@ export class Engine {
     return ok(id);
   }
 
+  /** Move a loose transceiver between storage places (cart, hand). */
+  moveOptic(opticId: string, place: string): Result {
+    const o = this.optic(opticId);
+    if (!o) return err('unknown-optic');
+    if (o.location.kind === 'port') return err('device-not-stored');
+    o.location = { kind: 'store', place };
+    this.commit([]);
+    return ok();
+  }
+
   fitOptic(opticId: string, ref: PortRef): Result {
     const o = this.optic(opticId);
     if (!o) return err('unknown-optic');
@@ -837,6 +887,14 @@ export class Engine {
     const r = applyChange(this.st, dev, change);
     if (r.ok) this.commit([{ type: 'configChanged', device: deviceId }]);
     return r;
+  }
+
+  /** Is the running configuration the one saved for start-up? */
+  configSaved(deviceId: string): boolean {
+    const dev = this.st.devices[deviceId];
+    if (!dev?.startup) return false;
+    const key = (c: SwitchConfig) => JSON.stringify(sorted(normalised(c)));
+    return key(runningConfig(dev)) === key(dev.startup);
   }
 
   /** The configuration a switch is running now. */

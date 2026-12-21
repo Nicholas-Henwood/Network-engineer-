@@ -21,7 +21,10 @@ import {
   splitPortRef,
   type Catalogue,
   type Completion,
+  type EngineEvent,
+  type Trace,
   type EngineState,
+  type FibreTestRecord,
   type LabelTarget,
   type PortRef,
   type RackSide,
@@ -29,7 +32,7 @@ import {
   type RunOutcome,
   type TestRecord,
 } from '../engine';
-import { applySetup } from '../curriculum/scenario';
+import { buildEngine } from '../curriculum/scenario';
 import {
   advance,
   answer,
@@ -45,7 +48,7 @@ import {
   type RunState,
   type Score,
 } from '../curriculum/runner';
-import type { Mission, QuizItem, Scoring, SetupOp, Site } from '../../content/schema';
+import type { Mission, Point, QuizItem, Scoring, SetupOp, Site } from '../../content/schema';
 import type { EvidenceEntry } from '../save/schema';
 import { anchorOfStack, ROOT, type Anchor, type NavLevel } from './nav';
 import { GameStateSchema, type GameState, type Held, type ToolId } from './state';
@@ -68,6 +71,11 @@ export type GameReason =
   | 'terminal-closed'
   | 'certifier-not-placed'
   | 'no-mission'
+  | 'no-tool'
+  | 'needs-console'
+  | 'tester-busy'
+  | 'tester-not-placed'
+  | 'unknown-point'
   | RunError;
 
 export type ActionResult<T = undefined> =
@@ -95,9 +103,11 @@ export interface SessionSnapshot {
   game: GameState;
 }
 
-/** The mission being played, with the content the runner needs. */
+/** The mission (or review shift) being played, with the content the runner needs. */
 export interface MissionContext {
   mission: Mission;
+  /** A review shift: no reading or quiz, and a time box in game time. */
+  review?: { minutes: number };
   quiz: readonly QuizItem[];
   scoring: Scoring;
 }
@@ -124,9 +134,46 @@ export type PickUpItem =
   | { kind: 'device'; device: string }
   | { kind: 'rails'; kit: string }
   | { kind: 'lead'; cable: string }
+  | { kind: 'optic'; optic: string }
   | { kind: 'stock'; model: string };
 
 const HAND = 'hand';
+
+export type LightUnit = 'source' | 'meter';
+const LIGHT_UNITS: readonly LightUnit[] = ['source', 'meter'];
+
+const other = (end: 'a' | 'b'): 'a' | 'b' => (end === 'a' ? 'b' : 'a');
+
+/** The room with the cart and the stock shelf. */
+export function hallOf(site: Site): Site['rooms'][number] | undefined {
+  return site.rooms.find((r) => r.cart !== undefined);
+}
+
+/** The evidence-log line for something that happened by itself, or null if it needs none. */
+function noteOf(e: EngineEvent): string | null {
+  switch (e.type) {
+    case 'breakerTripped':
+      return `${e.type} ${e.device}`;
+    case 'stormStarted':
+    case 'stormStopped':
+    case 'utilityLost':
+    case 'utilityRestored':
+      return e.type;
+    case 'generatorStarting':
+    case 'generatorRunning':
+    case 'generatorFailed':
+    case 'generatorStopped':
+      return `${e.type} ${e.generator}`;
+    case 'atsTransferred':
+      return `${e.type} ${e.to}`;
+    case 'upsMode':
+      return `${e.type} ${e.feed} ${e.mode}`;
+    case 'feedChanged':
+      return `${e.type} ${e.feed} ${e.live ? 'live' : 'dead'}`;
+    default:
+      return null;
+  }
+}
 
 export class GameSession {
   readonly engine: Engine;
@@ -152,6 +199,9 @@ export class GameSession {
     this.deps = deps;
     this.mission = mission;
     this.trail = [...trail];
+    engine.subscribe((events) => {
+      this.noteEvents(events);
+    });
   }
 
   static start(
@@ -160,17 +210,15 @@ export class GameSession {
     opts: StartOptions,
     deps: SessionDeps,
   ): GameSession {
-    const engine = Engine.create({ catalogue, layout: site.layout }, opts.seed);
-    applySetup(engine, [...site.base, ...(opts.setup ?? [])]);
-    engine.setup.done();
-    const room = site.rooms[0];
+    const engine = buildEngine(site, catalogue, opts.setup ?? [], opts.seed);
+    const room = hallOf(site);
     const nav = opts.nav && opts.nav.length > 0 ? [...opts.nav] : [ROOT];
     const game: GameState = {
       v: 1,
       at: anchorOfStack(nav),
       hand: null,
       cart: {
-        id: room?.cart.id ?? 'cart-1',
+        id: room?.cart?.id ?? 'cart-1',
         at: null,
         rails: [...(opts.cartRails ?? [])],
         leads: [],
@@ -179,10 +227,17 @@ export class GameSession {
       labels: [],
       nav,
       evidenceWritten: 0,
-      run: opts.mission ? newRun(opts.mission.mission, opts.attemptSeed ?? opts.seed) : null,
+      run: opts.mission
+        ? newRun(opts.mission.mission, opts.attemptSeed ?? opts.seed, !!opts.mission.review)
+        : null,
       terminals: {},
       history: [],
       certifier: { main: null, remote: null },
+      light: { source: null, meter: null },
+      console: null,
+      strap: false,
+      points: {},
+      said: [],
     };
     const session = new GameSession(site, engine, game, deps, opts.mission ?? null, []);
     if (opts.mission) session.log('phase', `start ${opts.mission.mission.id}`, true);
@@ -228,6 +283,24 @@ export class GameSession {
       .map((d) => d.id);
   }
 
+  /** Transceivers lying on the cart. */
+  cartOptics(): string[] {
+    return Object.values(this.engine.state.optics ?? {})
+      .filter((o) => o.location.kind === 'store' && o.location.place === this.g.cart.id)
+      .map((o) => o.id);
+  }
+
+  /** The points of this mission. */
+  get points(): readonly Point[] {
+    return this.mission?.mission.scenario.points ?? [];
+  }
+
+  /** The mentor's lines so far, oldest first. */
+  get mentorLines(): string[] {
+    const all = this.mission?.mission.scenario.mentor ?? [];
+    return this.g.said.flatMap((i) => all[i]?.say ?? []);
+  }
+
   /** The rack a device is fitted in (rack-mounted or zero-U), or null. */
   rackOfDevice(deviceId: string): string | null {
     const loc = this.engine.device(deviceId)?.location;
@@ -247,12 +320,18 @@ export class GameSession {
   cartReachable(): boolean {
     const { at } = this.g;
     if (this.g.cart.at !== null) return at.kind === 'rack' && at.rack === this.g.cart.at;
-    return at.kind === 'room';
+    return this.inHall();
+  }
+
+  /** On the floor plan of the hall that has the cart and the stock shelf. */
+  private inHall(): boolean {
+    const { at } = this.g;
+    return at.kind === 'room' && at.room === hallOf(this.site)?.id;
   }
 
   /** Stock leads come from the shelf (on the floor plan) or the lead bin on the cart. */
   stockReachable(): boolean {
-    return this.g.at.kind === 'room' || this.cartReachable();
+    return this.inHall() || this.cartReachable();
   }
 
   /** Is the player standing in the room that holds this rack? */
@@ -294,6 +373,29 @@ export class GameSession {
     if (data !== undefined) entry.data = data;
     this.pending.push(entry);
     this.trail.push(entry);
+    this.mentorListens(entry);
+  }
+
+  /** The mentor speaks up, once per line, when the log shows what the line is about. */
+  private mentorListens(entry: EvidenceEntry): void {
+    if (entry.ok === false) return;
+    (this.mission?.mission.scenario.mentor ?? []).forEach((l, i) => {
+      if (this.g.said.includes(i)) return;
+      if (new RegExp(l.on).test(`${entry.kind} ${entry.what}`)) this.g.said.push(i);
+    });
+  }
+
+  /** Something was logged while the clock ran by itself, so the views must redraw. */
+  private noted = false;
+
+  /** Things the building does by itself belong in the log too. */
+  private noteEvents(events: readonly EngineEvent[]): void {
+    for (const e of events) {
+      const what = noteOf(e);
+      if (what === null) continue;
+      this.log('note', what);
+      this.noted = true;
+    }
   }
 
   /** The whole evidence log of this attempt so far. */
@@ -374,7 +476,7 @@ export class GameSession {
   }
 
   pickUp(item: PickUpItem): ActionResult {
-    const what = `pickUp ${item.kind}:${'device' in item ? item.device : 'kit' in item ? item.kit : 'cable' in item ? item.cable : item.model}`;
+    const what = `pickUp ${item.kind}:${'device' in item ? item.device : 'kit' in item ? item.kit : 'cable' in item ? item.cable : 'optic' in item ? item.optic : item.model}`;
     return this.act(what, () => {
       if (this.g.hand) return fail('hands-full');
       switch (item.kind) {
@@ -402,9 +504,23 @@ export class GameSession {
           this.g.hand = { kind: 'lead', cable: item.cable };
           return done();
         }
+        case 'optic': {
+          if (!this.cartOptics().includes(item.optic) || !this.cartReachable())
+            return fail('out-of-reach');
+          const r = this.engine.moveOptic(item.optic, HAND);
+          if (!r.ok) return r;
+          this.g.hand = { kind: 'optic', optic: item.optic };
+          return done();
+        }
         case 'stock': {
           if (!this.site.stock.includes(item.model)) return fail('not-in-stock');
           if (!this.stockReachable()) return fail('out-of-reach');
+          if (this.engine.catalogue.optics?.[item.model]) {
+            const o = this.engine.createOptic(item.model, HAND);
+            if (!o.ok) return o;
+            this.g.hand = { kind: 'optic', optic: o.value };
+            return done();
+          }
           const r = this.engine.createCable(item.model);
           if (!r.ok) return r;
           this.g.hand = { kind: 'lead', cable: r.value };
@@ -423,6 +539,9 @@ export class GameSession {
       if (!this.cartReachable()) return fail('out-of-reach');
       if (h.kind === 'device') {
         const r = this.engine.moveStored(h.device, this.g.cart.id);
+        if (!r.ok) return r;
+      } else if (h.kind === 'optic') {
+        const r = this.engine.moveOptic(h.optic, this.g.cart.id);
         if (!r.ok) return r;
       } else if (h.kind === 'rails') {
         this.g.cart.rails.push(h.kit);
@@ -476,7 +595,7 @@ export class GameSession {
       if (!h) return fail('hands-empty');
       if (h.kind !== 'lead' && h.kind !== 'cable-end') return fail('wrong-item');
       if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
-      if (this.certifierAt(port)) return fail('port-occupied');
+      if (this.testerAt(port)) return fail('port-occupied');
       const end = h.kind === 'lead' ? 'a' : h.end;
       const r = this.engine.plug(h.cable, end, port);
       if (!r.ok) return r;
@@ -493,7 +612,7 @@ export class GameSession {
       if (h.kind !== 'lead') return fail('wrong-item');
       if (!this.atRack(this.rackOfPort(a)) || !this.atRack(this.rackOfPort(b)))
         return fail('not-here');
-      if (this.certifierAt(a) || this.certifierAt(b)) return fail('port-occupied');
+      if (this.testerAt(a) || this.testerAt(b)) return fail('port-occupied');
       const first = this.engine.plug(h.cable, 'a', a);
       if (!first.ok) return first;
       const second = this.engine.plug(h.cable, 'b', b);
@@ -517,6 +636,11 @@ export class GameSession {
       if (h && !holdingOtherEnd) return fail('hands-full');
       const r = this.engine.unplug(plug.cable, plug.end);
       if (!r.ok) return r;
+      // The far end may be sitting in a light tester, so it isn't loose.
+      if (this.lightUnitOn(plug.cable, other(plug.end))) {
+        this.g.hand = { kind: 'cable-end', cable: plug.cable, end: plug.end };
+        return done();
+      }
       const cable = this.engine.state.cables[plug.cable];
       const otherEnd = plug.end === 'a' ? cable?.ends.b : cable?.ends.a;
       this.g.hand = otherEnd
@@ -565,13 +689,17 @@ export class GameSession {
     });
   }
 
-  /** Put the loose lead in your hand in the faulty-items bin. It leaves play. */
+  /** Put the loose lead or transceiver in your hand in the faulty-items bin. It leaves play. */
   discard(): ActionResult {
     const h = this.g.hand;
-    return this.act(`discard ${h && 'cable' in h ? h.cable : 'nothing'}`, () => {
+    const what = h && 'cable' in h ? h.cable : h?.kind === 'optic' ? h.optic : 'nothing';
+    return this.act(`discard ${what}`, () => {
       if (!h) return fail('hands-empty');
       if (h.kind === 'cable-end') return fail('end-in-hand');
-      if (h.kind !== 'lead') return fail('wrong-item');
+      if (h.kind === 'optic') {
+        const r = this.engine.moveOptic(h.optic, 'bin');
+        if (!r.ok) return r;
+      } else if (h.kind !== 'lead') return fail('wrong-item');
       this.g.hand = null;
       return done();
     });
@@ -584,11 +712,245 @@ export class GameSession {
 
   /**
    * Let game time pass (the world clock). Not an action: no evidence, and no autosave of its
-   * own; the caller redraws, and the next save picks up the clock.
+   * own; the caller redraws, and the next save picks up the clock. True if something the scene
+   * draws has changed by itself.
    */
-  tick(ms: number): void {
-    if (ms <= 0) return;
+  tick(ms: number): boolean {
+    if (ms <= 0) return false;
+    this.noted = false;
     this.engine.advance(ms);
+    return this.noted;
+  }
+
+  // -------------------------------------------------------------------------
+  // Points: decisions and small jobs on the floor plan
+  // -------------------------------------------------------------------------
+
+  /** Answer the question at a point. The reply says what happened, or why it isn't possible. */
+  answerPoint(pointId: string, optionId: string): ActionResult<{ right: boolean; reply: string }> {
+    const what = `answer ${pointId} ${optionId}`;
+    const point = this.points.find((p) => p.id === pointId);
+    const option = point?.options.find((o) => o.id === optionId);
+    if (!point || !option) return this.act(what, () => fail('unknown-point'));
+    const { at } = this.g;
+    if (at.kind !== 'room' || at.room !== point.room) return this.act(what, () => fail('not-here'));
+    const block = option.needs.find((n) => this.g.points[n.point]?.now !== n.option);
+    if (block) {
+      // Not possible yet. It isn't an answer, so it doesn't count as the first try.
+      this.log('action', what, false, { reason: 'blocked' });
+      this.changed();
+      return done({ right: false, reply: block.otherwise });
+    }
+    return this.act(what, () => {
+      this.g.points[pointId] = {
+        first: this.g.points[pointId]?.first ?? optionId,
+        now: optionId,
+      };
+      if (option.effect) {
+        const r = this.engine.setUtility(option.effect === 'utility-returns');
+        if (!r.ok) return r;
+      }
+      return done({ right: option.right, reply: option.reply });
+    });
+  }
+
+  /** Has this point been answered rightly (its latest answer)? */
+  pointDone(p: Point): boolean {
+    const now = this.g.points[p.id]?.now;
+    return p.options.some((o) => o.right && o.id === now);
+  }
+
+  /** Put on the ESD strap and clip it to earth, or take it off. */
+  wearStrap(on: boolean): ActionResult {
+    return this.act(`strap ${on ? 'on' : 'off'}`, () => {
+      if (!this.g.belt.includes('esd-strap')) return fail('no-tool');
+      this.g.strap = on;
+      return done();
+    });
+  }
+
+  /** Look at a floor-plan overlay. Recorded, because reading before touching is a method. */
+  viewOverlay(name: string): ActionResult {
+    return this.act(`overlay ${name}`, () => done());
+  }
+
+  /** The packet tracer: what every device does with a ping between two devices. */
+  tracePacket(from: string, to: string): ActionResult<Trace> {
+    return this.act(`trace ${from} ${to}`, () => {
+      const ip = this.engine.device(to)?.ips[0]?.addr;
+      if (!ip) return fail('no-ip-address');
+      const r = this.engine.trace(from, ip);
+      return r ? done(r) : fail('device-not-powered');
+    });
+  }
+
+  /** Swap a failed power supply for the spare. */
+  swapPsu(device: string, psu: number): ActionResult {
+    return this.act(`swapPsu ${device} ${psu}`, () => {
+      if (!this.atRack(this.rackOfDevice(device))) return fail('not-here');
+      // A cord you have just pulled out can hang while you work.
+      if (this.g.hand && this.g.hand.kind !== 'cable-end') return fail('hands-full');
+      return this.engine.swapPsu(device, psu);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Fibre: transceivers, scope, cleaner, light tester
+  // -------------------------------------------------------------------------
+
+  fitOptic(port: PortRef): ActionResult {
+    return this.act(`fitOptic ${port}`, () => {
+      const h = this.g.hand;
+      if (h?.kind !== 'optic') return fail(h ? 'wrong-item' : 'hands-empty');
+      if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
+      const r = this.engine.fitOptic(h.optic, port);
+      if (!r.ok) return r;
+      this.g.hand = null;
+      return done();
+    });
+  }
+
+  removeOptic(port: PortRef): ActionResult {
+    return this.act(`removeOptic ${port}`, () => {
+      if (this.g.hand) return fail('hands-full');
+      if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
+      const r = this.engine.removeOptic(port, HAND);
+      if (!r.ok) return r;
+      this.g.hand = { kind: 'optic', optic: r.value };
+      return done();
+    });
+  }
+
+  /** The loose lead ends in your hand: both ends of a loose lead, or the one you hold. */
+  heldEnds(): { cable: string; end: 'a' | 'b' }[] {
+    const h = this.g.hand;
+    if (h?.kind === 'cable-end') return [{ cable: h.cable, end: h.end }];
+    if (h?.kind !== 'lead') return [];
+    return (['a', 'b'] as const).map((end) => ({ cable: h.cable, end }));
+  }
+
+  /** Work on a lead end in your hand, with a tool from the belt (or just your fingers). */
+  private onHeldEnd<T>(
+    what: string,
+    tool: ToolId | null,
+    end: 'a' | 'b',
+    f: (cable: string) => ActionResult<T>,
+  ): ActionResult<T> {
+    const held = this.heldEnds().find((e) => e.end === end);
+    return this.act(`${what} ${held?.cable ?? '?'} ${end}`, () => {
+      if (tool && !this.g.belt.includes(tool)) return fail('no-tool');
+      return held ? f(held.cable) : fail(this.g.hand ? 'wrong-item' : 'hands-empty');
+    });
+  }
+
+  /** Look at a lead end in your hand through the inspection scope. */
+  scopeEnd(end: 'a' | 'b'): ActionResult<FibreTestRecord> {
+    return this.onHeldEnd('scope', 'scope', end, (c) => this.engine.inspectEnd(c, end));
+  }
+
+  cleanEnd(end: 'a' | 'b'): ActionResult {
+    return this.onHeldEnd('clean', 'cleaner', end, (c) => this.engine.cleanEnd(c, end));
+  }
+
+  /** Swap the two fibres in the duplex clip of the lead end in your hand. */
+  flipLead(end: 'a' | 'b'): ActionResult {
+    return this.onHeldEnd('flipLead', null, end, (c) => this.engine.flipLead(c, end));
+  }
+
+  private lightUnitOn(cable: string, end: 'a' | 'b'): LightUnit | null {
+    return (
+      LIGHT_UNITS.find((u) => {
+        const at = this.g.light[u];
+        return at?.kind === 'lead' && at.cable === cable && at.end === end;
+      }) ?? null
+    );
+  }
+
+  /** Which light-tester unit, if any, is plugged into this panel port. */
+  lightAt(port: PortRef): LightUnit | null {
+    return (
+      LIGHT_UNITS.find((u) => {
+        const at = this.g.light[u];
+        return at?.kind === 'port' && at.port === port;
+      }) ?? null
+    );
+  }
+
+  private testerAt(port: PortRef): boolean {
+    return this.certifierAt(port) !== null || this.lightAt(port) !== null;
+  }
+
+  /** Connect the light source or the power meter to the lead end in your hand. */
+  lightOnLead(unit: LightUnit, end: 'a' | 'b'): ActionResult {
+    return this.onHeldEnd(`light ${unit}`, 'light-meter', end, (c) => {
+      if (this.g.light[unit]) return fail('tester-busy');
+      const model = this.engine.state.cables[c]?.model ?? '';
+      if (!this.engine.catalogue.cables[model]?.fibre) return fail('not-fibre');
+      this.g.light[unit] = { kind: 'lead', cable: c, end };
+      // A loose lead stays in your hand by its other end.
+      this.g.hand =
+        this.g.hand?.kind === 'lead' ? { kind: 'cable-end', cable: c, end: other(end) } : null;
+      return done();
+    });
+  }
+
+  /** Plug the light source or the power meter into an empty fibre panel port. */
+  lightOnPort(unit: LightUnit, port: PortRef): ActionResult {
+    return this.act(`light ${unit} ${port}`, () => {
+      if (!this.g.belt.includes('light-meter')) return fail('no-tool');
+      if (this.g.light[unit]) return fail('tester-busy');
+      if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
+      const { device, port: name } = splitPortRef(port);
+      const model = this.engine.model(device);
+      if (!model || findPortModel(model, name)?.kind !== 'lc-duplex') return fail('not-fibre');
+      if (this.engine.port(port)?.plug || this.testerAt(port)) return fail('port-occupied');
+      this.g.light[unit] = { kind: 'port', port };
+      return done();
+    });
+  }
+
+  /** Where a tester unit is: the rack of its port, or of the lead's plugged end. */
+  lightRack(unit: LightUnit): string | null {
+    const at = this.g.light[unit];
+    if (!at) return null;
+    if (at.kind === 'port') return this.rackOfPort(at.port);
+    const far = this.engine.state.cables[at.cable]?.ends[other(at.end)];
+    return far ? this.rackOfPort(far) : null;
+  }
+
+  /** Take a tester unit back. A lead end that was in it comes into your hand. */
+  collectLight(unit: LightUnit): ActionResult {
+    return this.act(`collectLight ${unit}`, () => {
+      const at = this.g.light[unit];
+      if (!at) return fail('tester-not-placed');
+      const rack = this.lightRack(unit);
+      if (rack !== null && !this.atRack(rack)) return fail('not-here');
+      if (at.kind === 'lead') {
+        const h = this.g.hand;
+        const holdsOther = h?.kind === 'cable-end' && h.cable === at.cable;
+        if (h && !holdsOther) return fail('hands-full');
+        const farEnd = other(at.end);
+        const farFixed =
+          this.engine.state.cables[at.cable]?.ends[farEnd] || this.lightUnitOn(at.cable, farEnd);
+        this.g.hand = farFixed
+          ? { kind: 'cable-end', cable: at.cable, end: at.end }
+          : { kind: 'lead', cable: at.cable };
+      }
+      this.g.light[unit] = null;
+      return done();
+    });
+  }
+
+  /** Run the light tester: loss against the budget, or red light to find which fibre glows. */
+  testLight(kind: 'loss' | 'vfl'): ActionResult<FibreTestRecord> {
+    const { source, meter } = this.g.light;
+    return this.act(`testLight ${kind}`, () => {
+      if (!this.g.belt.includes('light-meter')) return fail('no-tool');
+      if (!source || !meter) return fail('tester-not-placed');
+      return kind === 'loss'
+        ? this.engine.testLoss(source, meter)
+        : this.engine.testPolarity(source, meter);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -672,10 +1034,40 @@ export class GameSession {
       if (!this.g.belt.includes('laptop')) return fail('no-laptop');
       const open = this.g.terminals[device];
       if (open && !open.closed) return done(cliPrompt(this.engine, open));
-      const r = openSession(this.engine, device);
+      const byConsole = this.g.console === device;
+      if (!byConsole && !this.managed(device)) return fail('needs-console');
+      const r = openSession(this.engine, device, { console: byConsole });
       if (!r.ok) return r;
       this.g.terminals[device] = r.value;
       return done(cliPrompt(this.engine, r.value));
+    });
+  }
+
+  /** Can the laptop reach it over the network? A switch without an address can't be. */
+  managed(device: string): boolean {
+    const d = this.engine.device(device);
+    return this.engine.model(device)?.kind !== 'switch' || (d?.ips.length ?? 0) > 0;
+  }
+
+  /** Plug the console cable from the laptop into a switch's console port. */
+  connectConsole(device: string): ActionResult {
+    return this.act(`console ${device}`, () => {
+      if (!this.g.belt.includes('console-cable')) return fail('no-tool');
+      if (this.engine.model(device)?.kind !== 'switch') return fail('not-a-switch');
+      if (!this.atRack(this.rackOfDevice(device))) return fail('not-here');
+      this.g.console = device;
+      delete this.g.terminals[device];
+      return done();
+    });
+  }
+
+  disconnectConsole(): ActionResult {
+    return this.act('console off', () => {
+      const d = this.g.console;
+      if (!d) return fail('port-empty');
+      this.g.console = null;
+      delete this.g.terminals[d];
+      return done();
     });
   }
 
@@ -781,7 +1173,13 @@ export class GameSession {
   /** Run every check now. Game time passes if counters need watching. */
   verify(): ActionResult<{ results: CheckOutcome[]; waitedMs: number }> {
     const r = this.step(
-      (run, m) => verify(run, m.mission, { engine: this.engine, evidence: this.trail }),
+      (run, m) =>
+        verify(run, m.mission, {
+          engine: this.engine,
+          evidence: this.trail,
+          points: this.points,
+          answers: this.g.points,
+        }),
       (v) => v.run,
       (v) => {
         for (const res of v.run.results ?? [])
@@ -821,14 +1219,22 @@ export class GameSession {
 
   /** Close the quiz and score the attempt. */
   finishMission(): ActionResult<Score> {
+    const over = this.overtimeMin;
     const r = this.step(
-      (run, m) => finish(run, m.mission, m.quiz, m.scoring),
+      (run, m) => finish(run, m.mission, m.quiz, m.scoring, over),
       (v) => v,
       (_, run) => this.log('phase', 'phase debrief', true, { score: run.score }),
     );
     if (!r.ok) return r;
     const score = r.value.score;
     return score ? done(score) : fail('wrong-phase');
+  }
+
+  /** Whole minutes of game time past a review shift's time box. */
+  get overtimeMin(): number {
+    const box = this.mission?.review?.minutes;
+    if (box === undefined) return 0;
+    return Math.max(0, Math.ceil(this.engine.state.clockMs / 60_000 - box));
   }
 
   get phase(): Phase | null {
