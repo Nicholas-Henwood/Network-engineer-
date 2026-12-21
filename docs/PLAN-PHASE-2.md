@@ -1,15 +1,15 @@
 # Cold Aisle: build plan for Phase 2
 
-**Status:** draft, waiting for your approval. No Phase 2 code is written until you approve it.
+**Status:** approved 2026-12-21. Your answers are in section 7.
 **Covers:** Phase 2 from `docs/SPEC.md` section 8: Acts 0, 2 and 3, the packet tracer, the fault library, the facility power chain (UPS, generators, ATS) and the floor-plan overlays. Section 7 has one question about the rest of Act 1.
 **Builds on:** `main` (Phases 0–1, merged 2026-12-21). Architecture, libraries and conventions are unchanged from `docs/PLAN.md`; this plan only lists what is new.
-**Branch:** `phase-2`, from `main` after the two open branches are settled (section 1).
+**Branch:** `phase-2`, from `main`.
 
 ---
 
 ## 1. Before Phase 2 starts
 
-Two small branches are waiting for your review. Phase 2 should start after both, so it builds on the final phone sizing.
+Both small branches were merged into `main` on 2026-12-21, before Phase 2 started.
 
 | Branch | What it does | Checked |
 |---|---|---|
@@ -158,7 +158,19 @@ I won't invent these. Each one is written from general knowledge, marked `// VER
 
 ---
 
-## 7. Questions for you
+## 7. Questions, with your answers (2026-12-21)
+
+You approved everything except deployment ("don't do any Coolify stuff yet, but you can do everything else"), so the suggested answers apply:
+
+| # | Answer |
+|---|---|
+| 1 | Yes: missions 1.4–1.6 are part of Phase 2 (task P2-12). |
+| 2 | Yes: Act 0 comes first for new players; finished missions never lock again. |
+| 3 | A basic review shift now; spaced repetition is tuned later. |
+| 4 | Yes: add A02-SW1 to rack A02. |
+| 5 | **No Coolify deployment for now.** Test on the phone over Wi-Fi or with the APK. |
+
+The questions as asked:
 
 1. **The rest of Act 1.** The spec lists six topics for Act 1, and Phase 1 built three (1.1–1.3). The other three are the OSI/TCP-IP models through what you touched, the cable-management audit, and TIA vs ISO/IEC 11801 terms. Phase 2 in the spec doesn't mention them. **I suggest adding them to Phase 2**, because Act 1 isn't finished without them, and the end-of-Act export reminder only fires when an Act is complete. Yes or no?
 2. **Act 0 order.** Act 0 becomes the first Act in the mission list. New players start there, and Act 1 unlocks after Act 0 is finished. Players with Act 1 progress keep it. Okay?
