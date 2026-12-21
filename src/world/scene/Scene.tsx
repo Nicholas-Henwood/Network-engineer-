@@ -578,10 +578,35 @@ function tube(points: Vec3[], radius: number): TubeGeometry {
   return new TubeGeometry(curve, Math.max(16, pts.length * 8), radius, 6, false);
 }
 
+const tubeCaches = new WeakMap<GameSession, Map<string, TubeGeometry>>();
+
+function tubeCache(session: GameSession): Map<string, TubeGeometry> {
+  let c = tubeCaches.get(session);
+  if (!c) {
+    c = new Map();
+    tubeCaches.set(session, c);
+  }
+  return c;
+}
+
 /** Cables along the engine's routes, cable ends in hand, plugs and the permanent-link bundle. */
 function Cables({ session, rev }: { session: GameSession; rev: number }) {
+  // Tube geometry is the costly part, so it is kept per cable and route and only rebuilt for the
+  // cables that moved. Plugging one lead then rebuilds one tube, not all of them.
   const items = useMemo(() => {
+    const cache = tubeCache(session);
     const { engine } = session;
+    const used = new Set<string>();
+    const tubeOf = (key: string, points: Vec3[], radius: number): TubeGeometry => {
+      const k = `${key}|${radius}|${points.map((p) => `${p.x.toFixed(4)},${p.y.toFixed(4)},${p.z.toFixed(4)}`).join(';')}`;
+      used.add(k);
+      let g = cache.get(k);
+      if (!g) {
+        g = tube(points, radius);
+        cache.set(k, g);
+      }
+      return g;
+    };
     const out: { key: string; geo: TubeGeometry; colour: string }[] = [];
     const plugs: { key: string; pos: Vec3; n: number; colour: string; power: boolean }[] = [];
     for (const c of Object.values(engine.state.cables)) {
@@ -591,7 +616,7 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
       const radius = power ? 0.0042 : 0.0032;
       const route = engine.cableRoute(c.id);
       if (route) {
-        out.push({ key: c.id, geo: tube(route.points, radius), colour: model.colour });
+        out.push({ key: c.id, geo: tubeOf(c.id, route.points, radius), colour: model.colour });
       }
       for (const end of ['a', 'b'] as const) {
         const ref = c.ends[end];
@@ -610,7 +635,11 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
             { ...at, y: at.y - 0.012, z: at.z + n * 0.12 },
             { ...at, y: at.y - 0.03, z: at.z + n * 0.22 },
           ];
-          out.push({ key: `${c.id}-tail`, geo: tube(tail, radius), colour: model.colour });
+          out.push({
+            key: `${c.id}-tail`,
+            geo: tubeOf(`${c.id}-tail`, tail, radius),
+            colour: model.colour,
+          });
         }
       }
     }
@@ -634,16 +663,26 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
         { ...pb, y: rowTray - 0.05, z: pb.z * 0.5 },
         pb,
       ];
-      out.push({ key: `pl-${key}`, geo: tube(pts, 0.014), colour: '#4f6d8f' });
+      out.push({ key: `pl-${key}`, geo: tubeOf(`pl-${key}`, pts, 0.014), colour: '#4f6d8f' });
+    }
+    // Free the tubes no longer drawn.
+    for (const [k, g] of cache) {
+      if (!used.has(k)) {
+        g.dispose();
+        cache.delete(k);
+      }
     }
     return { out, plugs };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, rev]);
   useEffect(
     () => () => {
-      for (const t of items.out) t.geo.dispose();
+      const cache = tubeCaches.get(session);
+      if (!cache) return;
+      for (const g of cache.values()) g.dispose();
+      tubeCaches.delete(session);
     },
-    [items],
+    [session],
   );
   return (
     <group>

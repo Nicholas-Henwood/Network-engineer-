@@ -32,6 +32,8 @@ interface Hook {
     insetRight: number;
   };
   frames(): number;
+  gpu(): { frames: number; geometries: number; textures: number; calls: number };
+  frameWork(): number[];
   targets(): HookTarget[];
   device(
     id: string,

@@ -4,7 +4,7 @@
  * build: the import is behind `__E2E__`, which Vite replaces with false.
  */
 import { rig, worldUi } from '../world/ui-store';
-import { frameStats } from '../world/frame-stats';
+import { frameStats, takeFrameWork } from '../world/frame-stats';
 import { gameStore } from './hooks';
 
 function clone<T>(v: T): T {
@@ -23,6 +23,8 @@ export function installTestHook(): void {
     zoom: () => rig.cam.zoom,
     vp: () => clone(rig.vp),
     frames: () => frameStats.frames,
+    gpu: () => ({ ...frameStats }),
+    frameWork: () => takeFrameWork(),
     targets: () =>
       worldUi.getState().laid.map((l) => ({
         id: l.target.id,

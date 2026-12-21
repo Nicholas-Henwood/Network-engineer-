@@ -2,7 +2,7 @@
  * The 2.5D world: one R3F canvas with on-demand rendering, the camera rig, and the DOM
  * target layer on top that takes all pointer, keyboard and screen-reader input.
  */
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { addAfterEffect, Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { OrthographicCamera } from 'three';
 import { effectivePreset, reducedMotion, renderSettings } from '../game/mode';
@@ -11,7 +11,7 @@ import { frameFor } from './levels';
 import { Scene } from './scene/Scene';
 import { InputSurface } from './input/InputSurface';
 import { rig, worldUi } from './ui-store';
-import { frameStats } from './frame-stats';
+import { frameStats, recordFrameWork } from './frame-stats';
 import { hudInsets } from './hud-insets';
 
 function CameraSync({ maxFps }: { maxFps: number }) {
@@ -77,8 +77,24 @@ function InvalidateOnChange() {
 
 /** Count drawn frames, for the developer fps readout and the idle-frames check. */
 function FrameCounter() {
+  const start = useRef(0);
+  // Runs before every other frame callback, so the time covers the whole frame.
   useFrame(() => {
+    start.current = performance.now();
+  }, -1000);
+  useEffect(
+    () =>
+      addAfterEffect(() => {
+        if (start.current) recordFrameWork(performance.now() - start.current);
+        start.current = 0;
+      }),
+    [],
+  );
+  useFrame(({ gl }) => {
     frameStats.frames += 1;
+    frameStats.geometries = gl.info.memory.geometries;
+    frameStats.textures = gl.info.memory.textures;
+    frameStats.calls = gl.info.render.calls;
   });
   return null;
 }
