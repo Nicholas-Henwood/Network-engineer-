@@ -17,6 +17,8 @@ export const pwaState = createStore<{
 
 export function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator)) return;
+  // In the Android app the files are already on the phone, and updates come with a new APK.
+  if (import.meta.env.MODE === 'android') return;
   const updateSW = registerSW({
     immediate: true,
     onNeedRefresh() {

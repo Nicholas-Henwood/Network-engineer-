@@ -26,9 +26,13 @@
     "size": "tsx scripts/check-bundle-size.ts",
     "icons": "tsx scripts/make-icons.ts",
     "strings:extract": "tsx scripts/extract-strings.ts",
-    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run content:check && npm run coverage && vite build && npm run size && npm run e2e"
+    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run content:check && npm run coverage && vite build && npm run size && npm run e2e",
+    "apk": "tsx scripts/build-apk.ts"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.2.0",
     "@react-three/fiber": "9.8.2",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
@@ -43,6 +47,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.0",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.5",
