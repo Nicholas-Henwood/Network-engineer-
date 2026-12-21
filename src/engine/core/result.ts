@@ -28,7 +28,8 @@ export type ReasonCode =
   | 'no-permanent-link'
   | 'not-a-host'
   | 'no-ip-address'
-  | 'same-port';
+  | 'same-port'
+  | 'no-facility';
 
 export type Ok<T> = { ok: true; value: T };
 export type Err = {

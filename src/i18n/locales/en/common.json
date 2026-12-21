@@ -226,6 +226,7 @@
     "not-a-host": "That device doesn't take commands.",
     "no-ip-address": "That device has no IP address.",
     "same-port": "Both ends can't go into the same port.",
+    "no-facility": "This site has no plant room to control.",
     "not-here": "You need to be at that rack to do that.",
     "hands-full": "Your hands are full. Put something down first.",
     "hands-empty": "You aren't holding anything.",

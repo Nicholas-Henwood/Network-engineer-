@@ -13,7 +13,7 @@ export type PortKind = 'rj45' | 'c13-outlet' | 'c14-inlet' | 'sfp-cage' | 'conso
 export type PlugKind = 'rj45' | 'c13' | 'c14';
 export type PortRole = 'network' | 'passive' | 'power-in' | 'power-out' | 'mgmt' | 'decor';
 export type CableCategory = 'cat5e' | 'cat6' | 'cat6a';
-export type DeviceKind = 'switch' | 'server' | 'patch-panel' | 'pdu';
+export type DeviceKind = 'switch' | 'server' | 'patch-panel' | 'pdu' | 'blank';
 export type Speed = 100 | 1000 | 10000;
 export type Feed = 'A' | 'B';
 
@@ -260,6 +260,74 @@ export interface TestRecord {
   pairs: [number, number][];
 }
 
+// ---------------------------------------------------------------------------
+// Facility power and rack temperatures (only on sites and missions that use them)
+// ---------------------------------------------------------------------------
+
+export interface FacilitySpec {
+  /** Load on each feed besides the racks we model: the rest of the hall. */
+  baseLoadW: number;
+  /** How long the utility must be gone before the generators are told to start. */
+  confirmMs: number;
+  /** From the start signal to a generator being ready to take load. */
+  startMs: number;
+  /** How long the utility must be back and steady before the ATS returns to it. */
+  returnMs: number;
+  cooldownMs: number;
+  generators: string[];
+  ups: { capacityWh: number; rechargeW: number };
+}
+
+export type GeneratorPhase = 'stopped' | 'starting' | 'running' | 'cooling' | 'failed';
+export type AtsPosition = 'utility' | 'generator' | 'open';
+export type UpsMode = 'online' | 'battery' | 'off';
+
+export interface GeneratorState {
+  id: string;
+  phase: GeneratorPhase;
+  /** Engine clock time when it entered this phase. */
+  since: number;
+  /** Won't come up to speed when told to start. */
+  faulty: boolean;
+}
+
+export interface UpsState {
+  mode: UpsMode;
+  /** Maintenance bypass: the supply passes straight through, with no battery behind it. */
+  bypass: boolean;
+  batteryWh: number;
+  loadW: number;
+}
+
+export interface FacilityState {
+  spec: FacilitySpec;
+  utility: boolean;
+  utilitySince: number;
+  ats: AtsPosition;
+  generators: GeneratorState[];
+  ups: Record<Feed, UpsState>;
+}
+
+export interface EnvSpec {
+  /** Temperature of the air supplied to the cold aisle. */
+  supplyC: number;
+  /** Intake warming per open U position, per kW of load in the rack. */
+  openUPerKwC: number;
+  maxRecirculationC: number;
+  /** Intake warming per kW blown into the cold aisle. */
+  reversedPerKwC: number;
+  maxReversedC: number;
+  /** Rise from intake to exhaust per kW. */
+  exhaustPerKwC: number;
+  /** Time constant of the drift towards the settled temperature. */
+  settleMs: number;
+}
+
+export interface EnvState {
+  spec: EnvSpec;
+  racks: Record<string, { inletC: number; exhaustC: number }>;
+}
+
 export interface EngineState {
   v: 1;
   seed: number;
@@ -276,6 +344,8 @@ export interface EngineState {
   tests: TestRecord[];
   /** Computed link table, keyed by both endpoint PortRefs. */
   links: Record<PortRef, LinkState>;
+  facility?: FacilityState;
+  env?: EnvState;
 }
 
 export interface Vec3 {

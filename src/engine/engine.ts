@@ -11,6 +11,13 @@ import {
   type Route,
 } from './physical/geometry';
 import { computePower } from './power/power';
+import { createFacility, setUtility, stepFacility } from './facility/facility';
+import {
+  createEnvironment,
+  rackAir,
+  stepEnvironment,
+  type RackAir,
+} from './environment/environment';
 import { evaluateLinks, walkChannel, type Channel } from './l1/links';
 import { ageTables, runTraffic } from './l1/traffic';
 import { testLead, testLink } from './l1/certifier';
@@ -31,6 +38,8 @@ import type {
   DeviceModel,
   DeviceState,
   EngineState,
+  EnvSpec,
+  FacilitySpec,
   Feed,
   HostIp,
   LabelTarget,
@@ -182,6 +191,9 @@ export class Engine {
       const step = Math.min(1000, left);
       this.st.clockMs += step;
       left -= step;
+      // A feed that dies or comes back changes what is on, so traffic must see it at once.
+      if (stepFacility(this.st, step, events)) this.recompute(events);
+      stepEnvironment(this.st, this.catalogue, this.layout, step);
       runTraffic(this.st, this.catalogue, step, events);
       ageTables(this.st);
     }
@@ -361,6 +373,26 @@ export class Engine {
       const id = this.nextId('label-');
       this.st.labels[id] = { id, text, on };
       return id;
+    },
+    addFacility: (spec: FacilitySpec): void => {
+      this.st.facility = createFacility(spec);
+    },
+    /** A generator that won't come up to speed, or a UPS switched to maintenance bypass. */
+    setPlantFault: (fault: { generator: string } | { bypass: Feed }): void => {
+      const f = this.st.facility;
+      if (!f) throw new Error('This site has no facility power chain');
+      if ('bypass' in fault) {
+        f.ups[fault.bypass].bypass = true;
+        return;
+      }
+      const g = f.generators.find((x) => x.id === fault.generator);
+      if (!g) throw new Error(`Unknown generator ${fault.generator}`);
+      g.faulty = true;
+    },
+    /** Add after the devices: the racks start at their settled temperatures. */
+    addEnvironment: (spec: EnvSpec): void => {
+      this.recompute([]);
+      createEnvironment(this.st, this.catalogue, this.layout, spec);
     },
     /** Finish set-up: compute derived state without emitting events. */
     done: (): void => {
@@ -552,6 +584,21 @@ export class Engine {
     pdu.tripped = false;
     this.commit([]);
     return ok();
+  }
+
+  /** The grid fails or comes back (scripted by missions). */
+  setUtility(up: boolean): Result {
+    if (!this.st.facility) return err('no-facility');
+    const events: EngineEvent[] = [];
+    setUtility(this.st, up, events);
+    this.commit(events);
+    return ok();
+  }
+
+  /** Load, open positions and settled temperatures of a rack, on sites with an air model. */
+  rackAir(rackId: string): RackAir | null {
+    if (!this.st.env || !this.layout.racks[rackId]) return null;
+    return rackAir(this.st, this.catalogue, this.layout, this.st.env.spec, rackId);
   }
 
   // -------------------------------------------------------------------------

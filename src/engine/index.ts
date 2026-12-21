@@ -20,6 +20,8 @@ export {
 } from './physical/geometry';
 export type * from './types';
 export { computePower, pduCapacityW } from './power/power';
+export { feedLoadW, upsRuntimeMs } from './facility/facility';
+export { blowsIntoColdAisle, type RackAir } from './environment/environment';
 export {
   CHANNEL_MAX_M,
   PERMANENT_LINK_MAX_M,

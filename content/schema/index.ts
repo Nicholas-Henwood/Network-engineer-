@@ -68,7 +68,7 @@ export const DeviceModelSchema = z
   .strictObject({
     id: z.string(),
     name: z.string(),
-    kind: z.enum(['switch', 'server', 'patch-panel', 'pdu']),
+    kind: z.enum(['switch', 'server', 'patch-panel', 'pdu', 'blank']),
     heightU: z.number().int().min(0).max(8),
     heightMm: z.number().positive().optional(),
     widthMm: z.number().positive(),
