@@ -283,11 +283,4 @@ export function evaluateLinks(st: EngineState, catalogue: Catalogue, events: Eng
     }
   }
   st.links = next;
-
-  // A switch forgets the addresses it learned on a port whose link went down.
-  for (const d of Object.values(st.devices)) {
-    for (const [mac, entry] of Object.entries(d.macTable)) {
-      if (!next[`${d.id}:${entry.port}`]?.up) delete d.macTable[mac];
-    }
-  }
 }

@@ -19,6 +19,16 @@ import {
   type RackAir,
 } from './environment/environment';
 import { evaluateLinks, walkChannel, type Channel } from './l1/links';
+import {
+  applyChange,
+  bootSwitches,
+  loadStartup,
+  runningConfig,
+  type ConfigChange,
+} from './l2/apply';
+import { isSwitch } from './l2/config';
+import { evaluateFabric } from './l2/fabric';
+import { trace, type Trace } from './net/trace';
 import { ageTables, runTraffic } from './l1/traffic';
 import { testLead, testLink } from './l1/certifier';
 import { cleanEnd, flipLead, inspectEnd, testLoss, testPolarity } from './l1/fibre';
@@ -155,7 +165,11 @@ export class Engine {
   }
 
   static restore(deps: EngineDeps, state: EngineState): Engine {
-    return new Engine(deps, JSON.parse(JSON.stringify(state)) as EngineState);
+    const st = JSON.parse(JSON.stringify(state)) as EngineState;
+    // Saves from before layer 2 was simulated: a switch keeps its settings over a power cut.
+    if (!st.fabric)
+      for (const d of Object.values(st.devices)) if (isSwitch(d)) d.startup ??= runningConfig(d);
+    return new Engine(deps, st);
   }
 
   /** Live state. Treat as read-only outside the engine. */
@@ -195,10 +209,13 @@ export class Engine {
     for (const l of this.listeners) l(events);
   }
 
-  /** Recompute derived state after a change: power first, then links (which need power). */
-  private recompute(events: EngineEvent[]): void {
+  /** Recompute derived state after a change: power, then links, then layer 2 over them. */
+  private recompute(events: EngineEvent[], boot = true): void {
+    const on = new Set(Object.values(this.st.devices).flatMap((d) => (d.powered ? [d.id] : [])));
     computePower(this.st, this.catalogue, events);
+    if (boot) bootSwitches(this.st, on);
     evaluateLinks(this.st, this.catalogue, events);
+    evaluateFabric(this.st, events);
   }
 
   /** Background work while the clock moves: traffic, counters, learning and ageing. */
@@ -428,12 +445,30 @@ export class Engine {
     },
     /** Add after the devices: the racks start at their settled temperatures. */
     addEnvironment: (spec: EnvSpec): void => {
-      this.recompute([]);
+      this.recompute([], false);
       createEnvironment(this.st, this.catalogue, this.layout, spec);
+    },
+    /** Configure a switch, or bond a server's ports, before the scenario starts. */
+    configure: (id: string, ...changes: ConfigChange[]): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      for (const c of changes) {
+        const r = applyChange(this.st, d, c);
+        if (!r.ok) throw new Error(`Bad set-up for ${id}: ${r.reason}`);
+      }
+    },
+    addBond: (id: string, name: string, members: string[]): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      d.bond = { name, members };
+    },
+    /** Save switches' configurations as they are now. */
+    saveConfigs: (): void => {
+      for (const d of Object.values(this.st.devices)) if (isSwitch(d)) d.startup = runningConfig(d);
     },
     /** Finish set-up: compute derived state without emitting events. */
     done: (): void => {
-      this.recompute([]);
+      this.recompute([], false);
     },
   };
 
@@ -780,25 +815,45 @@ export class Engine {
     return ok();
   }
 
+  /** Change a switch's VLANs, switch ports, spanning tree, address or remote access. */
+  configure(deviceId: string, change: ConfigChange): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    const r = applyChange(this.st, dev, change);
+    if (r.ok) this.commit([{ type: 'configChanged', device: deviceId }]);
+    return r;
+  }
+
   /** The configuration a switch is running now. */
   runningConfig(deviceId: string): SwitchConfig | null {
     const dev = this.st.devices[deviceId];
-    if (!dev) return null;
-    const ports: SwitchConfig['ports'] = {};
-    for (const [name, p] of Object.entries(dev.ports)) {
-      ports[name] = { adminUp: p.adminUp, description: p.description };
-    }
-    return { hostname: dev.hostname, ports };
+    return dev ? runningConfig(dev) : null;
   }
 
   /** Save the running configuration as the startup configuration. */
   saveConfig(deviceId: string): Result {
-    const cfg = this.runningConfig(deviceId);
     const dev = this.st.devices[deviceId];
-    if (!cfg || !dev) return err('unknown-device');
-    dev.startup = cfg;
+    if (!dev) return err('unknown-device');
+    dev.startup = runningConfig(dev);
     this.commit([]);
     return ok();
+  }
+
+  /** Restart a switch: it loads its startup configuration, and unsaved changes are gone. */
+  reload(deviceId: string): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    if (!isSwitch(dev)) return err('not-a-switch');
+    if (!dev.powered) return err('device-not-powered');
+    loadStartup(dev);
+    this.commit([{ type: 'switchReloaded', device: deviceId }]);
+    return ok();
+  }
+
+  /** What the packet tracer shows for a ping from a device to an address. */
+  trace(deviceId: string, toIp: string): Trace | null {
+    const src = this.st.devices[deviceId];
+    return src?.powered ? trace(this.st, src, toIp) : null;
   }
 
   /**

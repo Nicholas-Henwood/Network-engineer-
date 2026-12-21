@@ -22,6 +22,10 @@ When you check a figure, record the date and the exact document and clause, then
 | V12 | Typical installed fibre loss: 3.0 dB/km for OM3 and OM4 at 850 nm, 0.4 dB/km for OS2 at 1310 nm | `src/engine/l1/optics.ts` (`ATTENUATION_DB_KM`) | Fibre manufacturers' cable datasheets; IEC 60793-2-10 and 60793-2-50 | Open |
 | V13 | Typical loss of a clean mated LC pair (0.3 dB) and of a fusion splice (0.1 dB) | `src/engine/l1/optics.ts` (`CONNECTOR_DB`, `SPLICE_DB`) | Connector and splicer manufacturers' datasheets | Open |
 | V14 | Loss a budget allows: 0.75 dB per mated pair, 0.3 dB per splice, 3.5 dB/km multimode at 850 nm, 1.0 dB/km singlemode (indoor) | `src/engine/l1/optics.ts` (`ALLOWED_*`); Mission 2.2; codex | ANSI/TIA-568.3-D (or its current revision) and ISO/IEC 11801-1 link loss tables | Open. Newer revisions may allow less |
+| V15 | Spanning tree's default bridge priority is 32768, set in steps of 4096; the lowest bridge ID becomes root | `src/engine/l2/config.ts` (`DEFAULT_PRIORITY`, `PRIORITY_STEP`) | IEEE 802.1Q (spanning tree clauses) | Open |
+| V16 | Recommended spanning tree path costs: 200 000 at 100 Mb/s, 20 000 at 1 Gb/s, 2 000 at 10 Gb/s | `src/engine/l2/fabric.ts` (`PATH_COST`) | IEEE 802.1Q (recommended path cost table) | Open |
+| V17 | The smallest Ethernet frame is 64 bytes, with 20 bytes of preamble and gap between frames, so 10 Gb/s carries about 14.88 million a second | `src/engine/l1/traffic.ts` (`lineRateFps`) | IEEE 802.3 (frame format and interframe gap) | Open |
+| V18 | VLAN IDs run from 1 to 4094 | `src/engine/l2/config.ts` (`VLAN_MAX`) | IEEE 802.1Q | Open |
 
 ## Game values (not factual claims)
 
@@ -45,6 +49,10 @@ These numbers shape the simulation and the drawings. They describe our fictional
 | ARP entries last 20 minutes; a Linux neighbour entry shows REACHABLE for 30 s, then STALE | `ARP_TIMEOUT_MS`, `NEIGH_REACHABLE_MS` | Simplified; real timers vary by system and are randomised |
 | Ping round-trip times of 0.1–0.4 ms, one probe a second, at most 100 probes | `src/engine/net/ping.ts`, `src/engine/cli/shared.ts` | Plausible for one switch hop; the limit keeps game time sensible |
 | Switch software "KX switch software 4.2.1" and its output layouts | `src/engine/cli/switch.ts` | Invented; the command syntax follows the common style so the skills carry over, but the output wording is our own |
+| Frames lost at a switch in a broadcast storm: 85% each time (`STORM_LOSS`) | `src/engine/net/ping.ts` | Traffic nearly stops but a few pings still get through, as in a real storm |
+| Spanning tree settles at once, with no waiting states | `src/engine/l2/fabric.ts` | Players see the result of a change straight away |
+| A switch keeps one management address | `src/engine/l2/apply.ts` | Enough for a layer 2 switch, and simpler to read |
+| Passwords need at least 8 characters (`SECRET_MIN`) | `src/engine/l2/apply.ts` | Stops empty passwords in the exercise; not a security recommendation |
 
 ## Checked
 

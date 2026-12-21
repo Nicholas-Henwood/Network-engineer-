@@ -18,6 +18,9 @@ export type EngineEvent =
   | { type: 'opticFitted'; optic: string; port: PortRef }
   | { type: 'opticRemoved'; optic: string; port: PortRef }
   | { type: 'fibreTest'; test: string; kind: FibreTestRecord['kind']; pass: boolean }
+  | { type: 'switchReloaded'; device: string }
+  | { type: 'stormStarted' }
+  | { type: 'stormStopped' }
   | { type: 'utilityLost' }
   | { type: 'utilityRestored' }
   | { type: 'generatorStarting'; generator: string }

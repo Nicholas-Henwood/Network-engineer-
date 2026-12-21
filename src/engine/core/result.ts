@@ -35,7 +35,18 @@ export type ReasonCode =
   | 'not-a-cage'
   | 'cage-occupied'
   | 'not-fibre'
-  | 'fibre-in-use';
+  | 'fibre-in-use'
+  | 'not-a-switch'
+  | 'bad-vlan'
+  | 'unknown-vlan'
+  | 'default-vlan'
+  | 'bad-group'
+  | 'bad-priority'
+  | 'bad-address'
+  | 'address-in-use'
+  | 'weak-secret'
+  | 'no-keys'
+  | 'no-user';
 
 export type Ok<T> = { ok: true; value: T };
 export type Err = {

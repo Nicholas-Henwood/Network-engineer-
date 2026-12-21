@@ -182,9 +182,74 @@ export interface MacEntry {
   at: number;
 }
 
+export interface SwitchportConfig {
+  mode: 'access' | 'trunk';
+  /** VLAN of an access port. */
+  access: number;
+  /** VLAN a trunk carries untagged. */
+  native: number;
+  /** VLANs a trunk carries, or null for all of them. */
+  allowed: number[] | null;
+  /** Link aggregation group (LACP), if any. */
+  group: number | null;
+}
+
+export interface SwitchL2 {
+  /** VLANs besides VLAN 1, by number. */
+  vlans: Record<string, { name: string }>;
+  /** Ports that differ from the default (access, VLAN 1). */
+  ports: Record<string, SwitchportConfig>;
+  stp: { enabled: boolean; priority: number };
+}
+
+/** Remote access settings. Only a hash of the secret is kept, so it never reaches a save file. */
+export interface SwitchAccess {
+  user: { name: string; secretHash: string } | null;
+  keys: boolean;
+  ssh: boolean;
+  /** Does the console ask for a user name and password? */
+  consoleLogin: boolean;
+}
+
 export interface SwitchConfig {
   hostname: string;
   ports: Record<string, { adminUp: boolean; description: string }>;
+  l2?: SwitchL2;
+  access?: SwitchAccess;
+  ips?: HostIp[];
+}
+
+/** One end of a layer 2 segment: a port, or the ports of an aggregation group or server bond. */
+export interface SegmentEnd {
+  device: string;
+  /** Port name, `Port-channel1` or the bond's name. */
+  iface: string;
+  ports: string[];
+}
+
+/** A link as layer 2 sees it: one cable run, or several bundled into one. */
+export interface Segment {
+  a: SegmentEnd;
+  b: SegmentEnd;
+  /** Keys into the link table, one per member, in the same order as the ends' ports. */
+  links: PortRef[];
+}
+
+export interface StpPort {
+  role: 'root' | 'designated' | 'alternate';
+  state: 'forwarding' | 'blocking';
+}
+
+/** Computed layer 2 state. */
+export interface FabricState {
+  segments: Segment[];
+  /** Ports held out of use because their group has no matching partner. */
+  suspended: PortRef[];
+  stp: Record<PortRef, StpPort>;
+  /** Which root bridge each switch follows. */
+  roots: Record<string, string>;
+  /** Where broadcasts go round for ever, as `device|vlan`. */
+  storm: string[];
 }
 
 export interface DeviceState {
@@ -211,6 +276,11 @@ export interface DeviceState {
   trafficFps: number;
   /** Switches: saved configuration (null = never saved). */
   startup: SwitchConfig | null;
+  /** Switches: VLANs, port modes, spanning tree and groups (defaults when absent). */
+  l2?: SwitchL2;
+  access?: SwitchAccess;
+  /** Servers: bonded network ports (LACP). */
+  bond?: { name: string; members: string[] };
 }
 
 export type CableFault = { kind: 'split-pair' };
@@ -419,6 +489,7 @@ export interface EngineState {
   tests: TestRecord[];
   /** Computed link table, keyed by both endpoint PortRefs. */
   links: Record<PortRef, LinkState>;
+  fabric?: FabricState;
   optics?: Record<string, OpticState>;
   fibreTests?: FibreTestRecord[];
   facility?: FacilityState;
