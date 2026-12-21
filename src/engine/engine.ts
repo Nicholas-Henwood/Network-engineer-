@@ -21,6 +21,8 @@ import {
 import { evaluateLinks, walkChannel, type Channel } from './l1/links';
 import { ageTables, runTraffic } from './l1/traffic';
 import { testLead, testLink } from './l1/certifier';
+import { cleanEnd, flipLead, inspectEnd, testLoss, testPolarity } from './l1/fibre';
+import { opticAt, opticReadings, stepOptics, type OpticReadings } from './l1/optics';
 import {
   findPath,
   ipOf,
@@ -37,14 +39,19 @@ import type {
   DeviceLocation,
   DeviceModel,
   DeviceState,
+  EndFace,
   EngineState,
   EnvSpec,
   FacilitySpec,
   Feed,
+  FibreEnd,
+  FibreTestRecord,
   HostIp,
   LabelTarget,
   Layout,
   LinkState,
+  OpticState,
+  PermanentLink,
   SwitchConfig,
   TestRecord,
   PlugKind,
@@ -76,6 +83,16 @@ export interface CableSpec {
   a?: PortRef | null;
   b?: PortRef | null;
   fault?: CableFault | null;
+  faces?: { a: EndFace; b: EndFace };
+  flipped?: boolean;
+}
+
+export interface OpticSpec {
+  id?: string;
+  model: string;
+  location: OpticState['location'];
+  fadedDb?: number;
+  fadeDbPerHour?: number;
 }
 
 /** Which plug fits which port. */
@@ -83,7 +100,8 @@ const FITS: Record<PortKind, PlugKind | null> = {
   rj45: 'rj45',
   'c14-inlet': 'c13',
   'c13-outlet': 'c14',
-  'sfp-cage': null,
+  'sfp-cage': 'lc',
+  'lc-duplex': 'lc',
   console: null,
   decor: null,
 };
@@ -192,7 +210,9 @@ export class Engine {
       this.st.clockMs += step;
       left -= step;
       // A feed that dies or comes back changes what is on, so traffic must see it at once.
-      if (stepFacility(this.st, step, events)) this.recompute(events);
+      const feeds = stepFacility(this.st, step, events);
+      const light = stepOptics(this.st, step);
+      if (feeds || light) this.recompute(events);
       stepEnvironment(this.st, this.catalogue, this.layout, step);
       runTraffic(this.st, this.catalogue, step, events);
       ageTables(this.st);
@@ -336,6 +356,8 @@ export class Engine {
         model: spec.model,
         ends: { a: null, b: null },
         fault: spec.fault ?? null,
+        ...(spec.faces ? { faces: { ...spec.faces } } : {}),
+        ...(spec.flipped ? { flipped: true } : {}),
       };
       this.st.cables[id] = cable;
       for (const end of ['a', 'b'] as const) {
@@ -355,6 +377,21 @@ export class Engine {
       category: 'cat6' | 'cat6a',
     ): void => {
       this.st.permanentLinks.push({ a, b, lengthM, category });
+    },
+    addFibreTrunk: (link: Omit<PermanentLink, 'category'>): void => {
+      this.st.permanentLinks.push({ ...link, category: null });
+    },
+    addOptic: (spec: OpticSpec): string => {
+      if (!this.catalogue.optics?.[spec.model]) throw new Error(`Unknown optic ${spec.model}`);
+      const id = spec.id ?? this.nextId('optic-');
+      (this.st.optics ??= {})[id] = {
+        id,
+        model: spec.model,
+        location: spec.location,
+        fadedDb: spec.fadedDb ?? 0,
+        fadeDbPerHour: spec.fadeDbPerHour ?? 0,
+      };
+      return id;
     },
     /** Put an existing device somewhere else (missions that start after an earlier one). */
     moveDevice: (id: string, location: DeviceLocation, powerButton?: boolean): void => {
@@ -512,6 +549,7 @@ export class Engine {
     if (FITS[pm.kind] !== plugKind) {
       return err('connector-mismatch', { plug: plugKind, port: pm.kind });
     }
+    if (pm.kind === 'sfp-cage' && !opticAt(this.st, ref)) return err('no-optic', { port: ref });
     const other = end === 'a' ? cable.ends.b : cable.ends.a;
     if (other === ref) return err('same-port');
     if (other) {
@@ -615,6 +653,88 @@ export class Engine {
     const r = testLink(this.st, this.catalogue, main, remote);
     if (r.ok) this.commit([{ type: 'certifierResult', test: r.value.id, pass: r.value.pass }]);
     return r;
+  }
+
+  // -------------------------------------------------------------------------
+  // Fibre: transceivers, cleaning and testing
+  // -------------------------------------------------------------------------
+
+  optic(id: string): OpticState | undefined {
+    return this.st.optics?.[id];
+  }
+
+  /** The transceiver fitted in a cage, if any. */
+  opticAt(ref: PortRef): OpticState | undefined {
+    return opticAt(this.st, ref);
+  }
+
+  opticReadings(ref: PortRef): OpticReadings | null {
+    return opticReadings(this.st, this.catalogue, ref, this.channel(ref));
+  }
+
+  /** Take a new transceiver from stock. */
+  createOptic(modelId: string, place: string): Result<string> {
+    if (!this.catalogue.optics?.[modelId]) return err('unknown-model');
+    const id = this.setup.addOptic({ model: modelId, location: { kind: 'store', place } });
+    this.commit([]);
+    return ok(id);
+  }
+
+  fitOptic(opticId: string, ref: PortRef): Result {
+    const o = this.optic(opticId);
+    if (!o) return err('unknown-optic');
+    if (o.location.kind === 'port') return err('device-not-stored');
+    const { device, port } = splitPortRef(ref);
+    const model = this.model(device);
+    const pm = model ? findPortModel(model, port) : undefined;
+    if (!pm) return err('unknown-port');
+    if (pm.kind !== 'sfp-cage') return err('not-a-cage');
+    if (this.st.devices[device]?.location.kind === 'store') return err('device-not-mounted');
+    if (this.opticAt(ref)) return err('cage-occupied', { port: ref });
+    o.location = { kind: 'port', port: ref };
+    this.commit([{ type: 'opticFitted', optic: opticId, port: ref }]);
+    return ok();
+  }
+
+  removeOptic(ref: PortRef, place: string): Result<string> {
+    const o = this.opticAt(ref);
+    if (!o) return err('no-optic', { port: ref });
+    if (this.port(ref)?.plug) return err('cables-attached');
+    o.location = { kind: 'store', place };
+    this.commit([{ type: 'opticRemoved', optic: o.id, port: ref }]);
+    return ok(o.id);
+  }
+
+  private fibreTested(r: Result<FibreTestRecord>): Result<FibreTestRecord> {
+    if (r.ok) {
+      const { id, kind, pass } = r.value;
+      this.commit([{ type: 'fibreTest', test: id, kind, pass }]);
+    }
+    return r;
+  }
+
+  inspectEnd(cableId: string, end: 'a' | 'b'): Result<FibreTestRecord> {
+    return this.fibreTested(inspectEnd(this.st, this.catalogue, cableId, end));
+  }
+
+  cleanEnd(cableId: string, end: 'a' | 'b'): Result {
+    const r = cleanEnd(this.st, this.catalogue, cableId, end);
+    if (r.ok) this.commit([]);
+    return r;
+  }
+
+  flipLead(cableId: string, end: 'a' | 'b'): Result {
+    const r = flipLead(this.st, this.catalogue, cableId, end);
+    if (r.ok) this.commit([]);
+    return r;
+  }
+
+  testLoss(a: FibreEnd, b: FibreEnd): Result<FibreTestRecord> {
+    return this.fibreTested(testLoss(this.st, this.catalogue, a, b));
+  }
+
+  testPolarity(a: FibreEnd, b: FibreEnd): Result<FibreTestRecord> {
+    return this.fibreTested(testPolarity(this.st, this.catalogue, a, b));
   }
 
   // -------------------------------------------------------------------------

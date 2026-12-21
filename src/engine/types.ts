@@ -9,10 +9,14 @@ export type PortRef = string;
 
 export type RackSide = 'front' | 'rear';
 export type DeviceFace = 'front' | 'back';
-export type PortKind = 'rj45' | 'c13-outlet' | 'c14-inlet' | 'sfp-cage' | 'console' | 'decor';
-export type PlugKind = 'rj45' | 'c13' | 'c14';
+export type PortKind =
+  'rj45' | 'c13-outlet' | 'c14-inlet' | 'sfp-cage' | 'lc-duplex' | 'console' | 'decor';
+export type PlugKind = 'rj45' | 'c13' | 'c14' | 'lc';
 export type PortRole = 'network' | 'passive' | 'power-in' | 'power-out' | 'mgmt' | 'decor';
 export type CableCategory = 'cat5e' | 'cat6' | 'cat6a';
+/** Multimode (OM3, OM4) and singlemode (OS2) glass. */
+export type FibreType = 'om3' | 'om4' | 'os2';
+export type EndFace = 'clean' | 'dust' | 'oil' | 'damaged';
 export type DeviceKind = 'switch' | 'server' | 'patch-panel' | 'pdu' | 'blank';
 export type Speed = 100 | 1000 | 10000;
 export type Feed = 'A' | 'B';
@@ -67,7 +71,10 @@ export interface CableModel {
   id: string;
   name: string;
   kind: 'patch' | 'power';
+  /** Copper patch leads. */
   category?: CableCategory;
+  /** Fibre patch leads (duplex). */
+  fibre?: FibreType;
   plugs: [PlugKind, PlugKind];
   lengthM: number;
   colour: string;
@@ -79,10 +86,27 @@ export interface RailKitModel {
   heightU: number;
 }
 
+export interface OpticModel {
+  id: string;
+  name: string;
+  fibre: 'multimode' | 'singlemode';
+  wavelengthNm: number;
+  speed: Speed;
+  /** Furthest channel by fibre type; a type that isn't listed doesn't work at all. */
+  reachM: Partial<Record<FibreType, number>>;
+  /** Light it sends when healthy, and the least it may send before it counts as failing. */
+  txDbm: number;
+  txMinDbm: number;
+  /** Least light its receiver can read. */
+  rxMinDbm: number;
+  colour: string;
+}
+
 export interface Catalogue {
   devices: Record<string, DeviceModel>;
   cables: Record<string, CableModel>;
   railKits: Record<string, RailKitModel>;
+  optics?: Record<string, OpticModel>;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,6 +220,42 @@ export interface CableState {
   model: string;
   ends: { a: PortRef | null; b: PortRef | null };
   fault: CableFault | null;
+  /** Fibre leads: what is on each end face (clean when absent). */
+  faces?: { a: EndFace; b: EndFace };
+  /** Fibre leads: the duplex clip has been swapped, so the lead no longer crosses the pair. */
+  flipped?: boolean;
+}
+
+export interface OpticState {
+  id: string;
+  model: string;
+  location: { kind: 'port'; port: PortRef } | { kind: 'store'; place: string };
+  /** Transmit power lost to ageing so far, and how fast it is going. */
+  fadedDb: number;
+  fadeDbPerHour: number;
+}
+
+/** Where a fibre tester connects: a loose lead end, or an empty panel port. */
+export type FibreEnd =
+  { kind: 'lead'; cable: string; end: 'a' | 'b' } | { kind: 'port'; port: PortRef };
+
+export interface FibreTestRecord {
+  id: string;
+  at: number;
+  kind: 'scope' | 'loss' | 'vfl';
+  /** One end for the scope; both ends joined by `|` for the others. */
+  subject: string;
+  pass: boolean;
+  /** Scope. */
+  face?: EndFace;
+  /** Loss test: null when no light arrives. */
+  lossDb?: number | null;
+  budgetDb?: number;
+  lengthM?: number;
+  connectors?: number;
+  splices?: number;
+  /** Fault locator: which fibre of the pair glows at the far end for light into fibre 1. */
+  glows?: 1 | 2 | null;
 }
 
 export interface RailState {
@@ -210,7 +270,12 @@ export interface PermanentLink {
   a: PortRef;
   b: PortRef;
   lengthM: number;
-  category: CableCategory;
+  /** Copper category, or null for a fibre trunk. */
+  category: CableCategory | null;
+  fibre?: FibreType;
+  splices?: number;
+  /** Fibre trunk installed without the crossover it should have. */
+  straight?: boolean;
 }
 
 export type LabelTarget =
@@ -223,7 +288,17 @@ export interface LabelState {
 }
 
 export type LinkDownReason =
-  'no-peer' | 'peer-passive' | 'unpowered' | 'admin-down' | 'too-long' | 'no-common-speed';
+  | 'no-peer'
+  | 'peer-passive'
+  | 'unpowered'
+  | 'admin-down'
+  | 'too-long'
+  | 'no-common-speed'
+  | 'no-optic'
+  | 'optic-mismatch'
+  | 'wrong-fibre'
+  | 'polarity'
+  | 'low-light';
 
 export interface LinkState {
   a: PortRef;
@@ -344,6 +419,8 @@ export interface EngineState {
   tests: TestRecord[];
   /** Computed link table, keyed by both endpoint PortRefs. */
   links: Record<PortRef, LinkState>;
+  optics?: Record<string, OpticState>;
+  fibreTests?: FibreTestRecord[];
   facility?: FacilityState;
   env?: EnvState;
 }

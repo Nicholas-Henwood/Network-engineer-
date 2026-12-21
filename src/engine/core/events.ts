@@ -1,4 +1,4 @@
-import type { AtsPosition, Feed, PortRef, UpsMode } from '../types';
+import type { AtsPosition, Feed, FibreTestRecord, PortRef, UpsMode } from '../types';
 
 /** Typed events emitted after each engine change. The world and curriculum listen to these. */
 export type EngineEvent =
@@ -15,6 +15,9 @@ export type EngineEvent =
   | { type: 'labelApplied'; label: string }
   | { type: 'certifierResult'; test: string; pass: boolean }
   | { type: 'configChanged'; device: string }
+  | { type: 'opticFitted'; optic: string; port: PortRef }
+  | { type: 'opticRemoved'; optic: string; port: PortRef }
+  | { type: 'fibreTest'; test: string; kind: FibreTestRecord['kind']; pass: boolean }
   | { type: 'utilityLost' }
   | { type: 'utilityRestored' }
   | { type: 'generatorStarting'; generator: string }

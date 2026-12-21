@@ -19,6 +19,9 @@ When you check a figure, record the date and the exact document and clause, then
 | V9 | T568A and T568B both pair pins 1-2, 3-6, 4-5 and 7-8; a split pair keeps a straight pin-to-pin map but twists the wrong wires together, so continuity testers pass it while a certifier fails it | `src/engine/l1/certifier.ts` (`GOOD_PAIRS`, `SPLIT_PAIRS`); Mission 1.3; codex "Copper faults" | ANSI/TIA-568.2-D connector pin and pair assignments; a certifier vendor's description of split-pair detection | Open |
 | V10 | South African low-voltage supply is nominally 230 V single phase | `content/catalogue/index.ts` (PDU `voltageV`); breaker load = A × V | NRS 048-2 (voltage characteristics); SANS 10142-1 | Open |
 | V11 | The official CompTIA Network+ page is https://www.comptia.org/certifications/network, and N10-009 is the current exam version | `content/codex/act-1/getting-certified.md` (link, "checked on" date) | Open the page and confirm both; update the date on the page | Open. Web search 2026-12-21: comptia.org still serves the Network+ page at that path (and locale variants such as /en-us/certifications/network/), and CompTIA's blog gives N10-009 a launch of 20 June 2024, with N10-008 (English) retired in December 2024. Nothing in the search shows a successor exam. A person still needs to open the page before release |
+| V12 | Typical installed fibre loss: 3.0 dB/km for OM3 and OM4 at 850 nm, 0.4 dB/km for OS2 at 1310 nm | `src/engine/l1/optics.ts` (`ATTENUATION_DB_KM`) | Fibre manufacturers' cable datasheets; IEC 60793-2-10 and 60793-2-50 | Open |
+| V13 | Typical loss of a clean mated LC pair (0.3 dB) and of a fusion splice (0.1 dB) | `src/engine/l1/optics.ts` (`CONNECTOR_DB`, `SPLICE_DB`) | Connector and splicer manufacturers' datasheets | Open |
+| V14 | Loss a budget allows: 0.75 dB per mated pair, 0.3 dB per splice, 3.5 dB/km multimode at 850 nm, 1.0 dB/km singlemode (indoor) | `src/engine/l1/optics.ts` (`ALLOWED_*`); Mission 2.2; codex | ANSI/TIA-568.3-D (or its current revision) and ISO/IEC 11801-1 link loss tables | Open. Newer revisions may allow less |
 
 ## Game values (not factual claims)
 
@@ -35,6 +38,9 @@ These numbers shape the simulation and the drawings. They describe our fictional
 | Patch lead lengths stocked: 0.5, 1, 2, 3, 5 m | `content/catalogue/index.ts` | Common stock lengths for a game; not a claim about any supplier |
 | PDU breaker 16 A; switch draw 260 W; server draw 380 W | `content/catalogue/index.ts` | Fictional equipment ratings, chosen so one feed can carry a rack's load on its own |
 | A split pair damages 6% of frames | `SPLIT_PAIR_ERROR_RATE` | Enough to show in counters and lost pings within a minute of game time |
+| End-face loss: dust 1.6 dB, oil 3.2 dB, a scratch 5 dB; one cleaning pass clears dust, two clear oil | `src/engine/l1/optics.ts`, `src/engine/l1/fibre.ts` | Large enough that a dirty connector visibly breaks a loss budget |
+| Frames are damaged (up to 8%) within 1 dB of the receiver's lowest level | `MARGIN_DB`, `LOW_LIGHT_ERROR_RATE` | Gives a failing link a "bad before dead" stage |
+| Generator start, UPS size, transfer times, rack air coefficients | Mission and site data (`FacilitySpec`, `EnvSpec`) | Shortened so a whole power failure or cool-down plays out in a few minutes |
 | Every linked port carries at least 1 frame a second | `KEEPALIVE_FPS` | So counters move on idle links |
 | ARP entries last 20 minutes; a Linux neighbour entry shows REACHABLE for 30 s, then STALE | `ARP_TIMEOUT_MS`, `NEIGH_REACHABLE_MS` | Simplified; real timers vary by system and are randomised |
 | Ping round-trip times of 0.1–0.4 ms, one probe a second, at most 100 probes | `src/engine/net/ping.ts`, `src/engine/cli/shared.ts` | Plausible for one switch hop; the limit keeps game time sensible |

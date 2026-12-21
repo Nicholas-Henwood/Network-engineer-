@@ -1,4 +1,11 @@
-export { Engine, macFor, type CableSpec, type DeviceSpec, type EngineDeps } from './engine';
+export {
+  Engine,
+  macFor,
+  type CableSpec,
+  type DeviceSpec,
+  type EngineDeps,
+  type OpticSpec,
+} from './engine';
 export { ok, err, type Result, type ReasonCode } from './core/result';
 export type { EngineEvent } from './core/events';
 export { seedPrng, nextFloat, nextInt, hash32, type PrngState } from './core/prng';
@@ -32,6 +39,8 @@ export {
   type PortClass,
 } from './l1/links';
 export { KEEPALIVE_FPS, MAC_AGEING_MS, ARP_TIMEOUT_MS } from './l1/traffic';
+export { endKey, latestFibreTest } from './l1/fibre';
+export { isMultimode, type OpticReadings } from './l1/optics';
 export { GOOD_PAIRS, SPLIT_PAIRS, linkCertified, latestLeadTest } from './l1/certifier';
 export { parseIp, sameSubnet, type PingOutcome, type PingProbe } from './net/ping';
 export {

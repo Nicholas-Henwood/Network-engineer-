@@ -29,7 +29,13 @@ export type ReasonCode =
   | 'not-a-host'
   | 'no-ip-address'
   | 'same-port'
-  | 'no-facility';
+  | 'no-facility'
+  | 'unknown-optic'
+  | 'no-optic'
+  | 'not-a-cage'
+  | 'cage-occupied'
+  | 'not-fibre'
+  | 'fibre-in-use';
 
 export type Ok<T> = { ok: true; value: T };
 export type Err = {
