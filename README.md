@@ -51,6 +51,18 @@ docker run --rm -p 8080:80 cold-aisle     # http://localhost:8080
 
 The image is nginx serving the static build. `/healthz` returns `ok`. Hashed assets are cached for a year; the service worker and the app shell are always revalidated, so updates arrive on the next visit.
 
+### Android APK
+
+```sh
+npm run apk          # → apk/cold-aisle-<version>-debug.apk
+```
+
+Wraps the production build in an Android app with Capacitor (`android/`). Needs JDK 21 and the Android SDK (`ANDROID_HOME`, or the default install folder). The APK is signed with the debug key: fine for installing by hand on your own phone (allow "install unknown apps" for the app you open it with), not for the Play Store. In the app there is no service worker; the game files are already on the phone, and updates come with a new APK. The app id `app.coldaisle.game` is a placeholder.
+
+### iPhone
+
+There is no iPhone app file. Open the deployed site (or `npm run preview -- --host` on the same Wi-Fi) in Safari, then Share → Add to Home Screen. Offline play needs the HTTPS site.
+
 ## Other scripts
 
 | Script                    | What it does                                                         |

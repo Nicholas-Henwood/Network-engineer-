@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cold Aisle</string>
+    <string name="title_activity_main">Cold Aisle</string>
+    <string name="package_name">app.coldaisle.game</string>
+    <string name="custom_url_scheme">app.coldaisle.game</string>
+</resources>

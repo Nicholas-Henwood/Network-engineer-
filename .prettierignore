@@ -1,5 +1,6 @@
 dist
 dist-e2e
+android
 coverage
 test-results
 playwright-report

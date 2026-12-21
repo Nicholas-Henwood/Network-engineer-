@@ -15,6 +15,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      'android',
       'dist-e2e',
       'coverage',
       'test-results',
