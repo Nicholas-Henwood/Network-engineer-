@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 230" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">Airflow through a rack, seen from the side</title>
+  <desc id="d">Left: cool air goes in at the front of each server and hot air comes out at the back; blanking panels close the gaps. Right: hot air comes back through an open gap, and a server mounted backwards blows hot air into the cold aisle.</desc>
+  <defs>
+    <marker id="b" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#2563eb"/></marker>
+    <marker id="r" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#dc2626"/></marker>
+  </defs>
+  <text x="130" y="18" text-anchor="middle" fill="#15803d" font-weight="600">Right: the air doesn’t mix</text>
+  <text x="390" y="18" text-anchor="middle" fill="#b91c1c" font-weight="600">Wrong: hot air comes back</text>
+  <g fill="none" stroke="#334155" stroke-width="2"><rect x="85" y="35" width="90" height="150"/><rect x="345" y="35" width="90" height="150"/></g>
+  <g fill="#94a3b8"><rect x="90" y="45" width="80" height="26"/><rect x="90" y="149" width="80" height="26"/><rect x="350" y="45" width="80" height="26"/><rect x="350" y="149" width="80" height="26" fill="#fca5a5"/></g>
+  <rect x="86" y="75" width="6" height="70" fill="#334155"/>
+  <g fill="none" stroke="#2563eb" stroke-width="3" marker-end="url(#b)"><path d="M40 58 H82"/><path d="M40 162 H82"/><path d="M300 58 H342"/></g>
+  <g fill="none" stroke="#dc2626" stroke-width="3" marker-end="url(#r)"><path d="M178 58 H222"/><path d="M178 162 H222"/><path d="M438 58 H482"/><path d="M482 110 H302"/><path d="M342 162 H302"/></g>
+  <g fill="#334155" text-anchor="middle">
+    <text x="45" y="206">cold aisle</text><text x="215" y="206">hot aisle</text><text x="305" y="206">cold aisle</text><text x="475" y="206">hot aisle</text>
+    <text x="134" y="114">blanking panel</text><text x="390" y="102">open gap</text><text x="390" y="166">backwards</text>
+  </g>
+</svg>

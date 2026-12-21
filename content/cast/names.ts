@@ -1,6 +1,7 @@
 /**
  * Every fictional company, campus and person in the game, in one place so they can be renamed.
- * Approved by the project owner on 2026-12-07. Before publishing, confirm none belongs to a
+ * The Phase 1 names were approved by the project owner on 2026-12-07; Marula Ledger, Tolbos
+ * Freight and Thandeka Mabuza were added in Phase 2. Before publishing, confirm none belongs to a
  * real company (see docs/VERIFY.md and docs/LAUNCH_CHECKLIST.md).
  */
 import type { Cast } from '../schema';
@@ -25,6 +26,18 @@ export const cast: Cast = [
     role: 'Retail customer in Hall A',
   },
   {
+    id: 'accounting',
+    kind: 'company',
+    name: 'Marula Ledger',
+    role: 'Bookkeeping customer in Hall A',
+  },
+  {
+    id: 'freight',
+    kind: 'company',
+    name: 'Tolbos Freight',
+    role: 'Road freight customer in Hall A',
+  },
+  {
     id: 'mentor',
     kind: 'person',
     name: 'Lerato Mokoena',
@@ -32,6 +45,7 @@ export const cast: Cast = [
   },
   { id: 'shift-lead', kind: 'person', name: 'Pieter van der Merwe', role: 'Shift lead' },
   { id: 'noc', kind: 'person', name: 'Ayesha Patel', role: 'NOC engineer' },
+  { id: 'security', kind: 'person', name: 'Thandeka Mabuza', role: 'Security officer' },
 ];
 
 export function castName(id: string): string {

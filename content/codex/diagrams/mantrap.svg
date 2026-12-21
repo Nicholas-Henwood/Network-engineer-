@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 210" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">From the street to the white space</title>
+  <desc id="d">Four areas from left to right: reception, which is public; the mantrap, with door 1 and door 2 that are never open together; the controlled corridor; and the hall, which is the white space. Fewer people may enter each step.</desc>
+  <g stroke="#334155" stroke-width="2">
+    <rect x="10" y="40" width="130" height="110" fill="#dcfce7"/>
+    <rect x="140" y="40" width="110" height="110" fill="#e0f2fe"/>
+    <rect x="250" y="40" width="120" height="110" fill="#fef9c3"/>
+    <rect x="370" y="40" width="140" height="110" fill="#fee2e2"/>
+  </g>
+  <g fill="#334155" text-anchor="middle" font-weight="600">
+    <text x="75" y="30">Reception</text><text x="195" y="30">Mantrap</text><text x="310" y="30">Corridor</text><text x="440" y="30">Hall A</text>
+  </g>
+  <g fill="#334155" text-anchor="middle">
+    <text x="75" y="172">public</text><text x="310" y="172">controlled</text><text x="440" y="172">white space</text>
+    <text x="195" y="172">one person,</text><text x="195" y="187">one door at a time</text>
+  </g>
+  <g stroke-width="7" stroke-linecap="round">
+    <path d="M140 80 V110" stroke="#16a34a"/><path d="M250 80 V110" stroke="#dc2626"/>
+  </g>
+  <text x="140" y="70" text-anchor="middle" fill="#15803d">1 open</text>
+  <text x="250" y="70" text-anchor="middle" fill="#b91c1c">2 locked</text>
+  <g fill="#1e3a5f"><circle cx="195" cy="86" r="8"/><rect x="186" y="96" width="18" height="26" rx="6"/></g>
+  <path d="M30 135 H122 M160 135 H232 M268 135 H352 M388 135 H490" stroke="#64748b" stroke-width="2" fill="none" stroke-dasharray="5 4"/>
+</svg>
