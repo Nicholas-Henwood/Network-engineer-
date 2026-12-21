@@ -25,9 +25,32 @@ export type ToolId = z.infer<typeof ToolIdSchema>;
 export const TerminalSchema = z.strictObject({
   device: z.string(),
   kind: z.enum(['switch', 'linux']),
-  mode: z.enum(['user', 'exec', 'config', 'config-if']),
+  mode: z.enum(['user', 'exec', 'config', 'config-if', 'config-vlan', 'config-line']),
   iface: z.string().nullable(),
   closed: z.boolean(),
+  vlan: z.number().int().exactOptional(),
+  ask: z
+    .discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('ssh'),
+        device: z.string(),
+        user: z.string(),
+        ip: z.string(),
+        tries: z.number().int(),
+      }),
+      z.strictObject({
+        kind: z.literal('login'),
+        user: z.string().nullable(),
+        tries: z.number().int(),
+      }),
+      z.strictObject({ kind: z.literal('reload') }),
+    ])
+    .exactOptional(),
+  ssh: z.string().exactOptional(),
+  /** Inside `ssh`: the session it was typed in. */
+  get parent() {
+    return TerminalSchema.exactOptional();
+  },
 });
 
 export const GameStateSchema = z.strictObject({

@@ -150,7 +150,10 @@ describe('switch modes and prompts', () => {
     ]);
     expect(t.run('sh?')).toEqual(['show cli.help.show']);
     expect(t.run('show interfaces ?')).toEqual([
+      'counters cli.help.showInterfacesCounters',
       'status cli.help.showInterfacesStatus',
+      'transceiver cli.help.showTransceivers',
+      'trunk cli.help.showInterfacesTrunk',
       '<interface> cli.help.iface',
       '<cr> cli.help.cr',
     ]);
@@ -182,11 +185,11 @@ describe('switch show commands', () => {
   it('show interfaces status', () => {
     const t = term('sw1');
     expect(t.run('show interfaces status')).toEqual([
-      'Port     Description         Status      VLAN  Speed  Type',
-      'Eth1/1                       connected   1     10G    10GBASE-T',
-      'Eth1/2                       connected   1     10G    10GBASE-T',
-      'Eth1/3                       notconnect  1     auto   10GBASE-T',
-      'Eth1/4                       notconnect  1     auto   10GBASE-T',
+      'Port     Description         Status      VLAN   Speed  Type',
+      'Eth1/1                       connected   1      10G    10GBASE-T',
+      'Eth1/2                       connected   1      10G    10GBASE-T',
+      'Eth1/3                       notconnect  1      auto   10GBASE-T',
+      'Eth1/4                       notconnect  1      auto   10GBASE-T',
     ]);
   });
 
@@ -429,7 +432,10 @@ describe('switch completion', () => {
   it('offers interface names that match what was typed, in any short form', () => {
     const t = term('sw1');
     expect(t.complete('show interfaces ').options).toEqual([
+      'counters',
       'status',
+      'transceiver',
+      'trunk',
       'Ethernet1/1',
       'Ethernet1/2',
       'Ethernet1/3',
@@ -457,7 +463,7 @@ describe('switch completion', () => {
     t.run('conf t');
     t.run('int e1/1');
     expect(t.complete('description some ').options).toEqual([]);
-    expect(t.complete('no ').options).toEqual(['description', 'shutdown']);
+    expect(t.complete('no ').options).toEqual(['channel-group', 'description', 'shutdown']);
   });
 });
 
@@ -643,6 +649,7 @@ describe('Linux hosts', () => {
     t.run('clear');
     expect(t.last.clear).toBe(true);
     const help = [
+      'cat cli.help.cat',
       'clear cli.help.clearScreen',
       'ethtool cli.help.ethtool',
       'exit cli.help.exit',
@@ -650,6 +657,8 @@ describe('Linux hosts', () => {
       'hostname cli.help.hostnameShow',
       'ip cli.help.ip',
       'ping cli.help.ping',
+      'ssh cli.help.ssh',
+      'traceroute cli.help.traceroute',
     ];
     expect(t.run('help')).toEqual(help);
     expect(t.run('?')).toEqual(help);

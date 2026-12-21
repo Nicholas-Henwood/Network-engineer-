@@ -55,6 +55,7 @@ export function PhoneTerminal({ device }: { device: string }) {
   const prompt = session.terminalPrompt(device);
   const kind = session.state.terminals[device]?.kind ?? 'linux';
   const chips = prompt ? session.completeCommand(device, line).options.slice(0, 16) : [];
+  const secret = session.terminalAsksSecret(device);
   const history = [...session.state.history].reverse();
 
   const run = () => {
@@ -108,11 +109,12 @@ export function PhoneTerminal({ device }: { device: string }) {
           run();
         }}
       >
-        <span className="max-w-[40%] shrink-0 truncate font-mono text-xs text-emerald-300">
+        <span className="max-w-[50%] shrink-0 truncate font-mono text-xs text-emerald-300">
           {prompt}
         </span>
         <input
           ref={input}
+          type={secret ? 'password' : 'text'}
           className="field min-w-0 flex-1 font-mono text-sm"
           value={line}
           data-testid="term-input"

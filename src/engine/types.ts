@@ -89,6 +89,8 @@ export interface RailKitModel {
 export interface OpticModel {
   id: string;
   name: string;
+  /** Type as the switch prints it, such as `10G-SR`. */
+  short?: string;
   fibre: 'multimode' | 'singlemode';
   wavelengthNm: number;
   speed: Speed;

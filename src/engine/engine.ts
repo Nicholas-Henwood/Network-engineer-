@@ -20,6 +20,8 @@ import {
 } from './environment/environment';
 import { evaluateLinks, walkChannel, type Channel } from './l1/links';
 import {
+  accessOf,
+  secretHash,
   applyChange,
   bootSwitches,
   loadStartup,
@@ -848,6 +850,33 @@ export class Engine {
     loadStartup(dev);
     this.commit([{ type: 'switchReloaded', device: deviceId }]);
     return ok();
+  }
+
+  /**
+   * Can this device open an SSH session to an address? A server always runs SSH; a switch only
+   * once it has a user, keys and SSH turned on.
+   */
+  sshTo(
+    deviceId: string,
+    ip: string,
+  ): { ok: true; device: string } | { ok: false; why: 'no-route' | 'timeout' | 'refused' } {
+    const src = this.st.devices[deviceId];
+    if (!src?.powered || !routable(src, ip)) return { ok: false, why: 'no-route' };
+    const dst = ownerOf(this.st, ip);
+    if (!dst || !findPath(this.st, src, dst) || !findPath(this.st, dst, src))
+      return { ok: false, why: 'timeout' };
+    if (isSwitch(dst)) {
+      const a = accessOf(dst);
+      if (!a.ssh || !a.keys || !a.user) return { ok: false, why: 'refused' };
+    }
+    return { ok: true, device: dst.id };
+  }
+
+  /** Is this the switch's local user and their password? */
+  checkLogin(deviceId: string, user: string, secret: string): boolean {
+    const d = this.st.devices[deviceId];
+    const known = d ? accessOf(d).user : null;
+    return known?.name === user && known.secretHash === secretHash(user, secret);
   }
 
   /** What the packet tracer shows for a ping from a device to an address. */

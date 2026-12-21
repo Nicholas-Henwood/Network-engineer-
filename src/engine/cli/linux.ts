@@ -6,9 +6,9 @@
 import type { Engine } from '../engine';
 import { macFor } from '../engine';
 import { parseIp } from '../net/ping';
-import type { DeviceState } from '../types';
 import { ms3, rttStats } from './format';
-import { dataPorts, knownIps, PING_MAX, subnetOf } from './shared';
+import { exits, fabricOf } from '../l2/fabric';
+import { dataPorts, deviceOf, error, knownIps, lines, PING_MAX, subnetOf } from './shared';
 import type { ArgSupport, CommandNode } from './tree';
 import type { CliContext, CliLine, CliResult } from './types';
 import { fail, out } from './types';
@@ -16,9 +16,6 @@ import { fail, out } from './types';
 export const LINUX_PING_COUNT = 4;
 /** How long an ARP entry shows as REACHABLE before it goes STALE. Game value. */
 export const NEIGH_REACHABLE_MS = 30_000;
-
-const lines = (...text: string[]): CliResult => ({ lines: text.map(out) });
-const error = (...text: string[]): CliResult => ({ lines: text.map(fail) });
 
 /** The host's own network interfaces (the BMC port belongs to the management controller). */
 function hostIfaces(engine: Engine, deviceId: string): string[] {
@@ -28,7 +25,10 @@ function hostIfaces(engine: Engine, deviceId: string): string[] {
 }
 
 export function linuxSupport(engine: Engine, deviceId: string): ArgSupport {
-  const ifaces = () => ['lo', ...hostIfaces(engine, deviceId)];
+  const ifaces = () => {
+    const bond = engine.device(deviceId)?.bond?.name;
+    return ['lo', ...hostIfaces(engine, deviceId), ...(bond ? [bond] : [])];
+  };
   return {
     accept(kind, token) {
       switch (kind) {
@@ -41,21 +41,35 @@ export function linuxSupport(engine: Engine, deviceId: string): ArgSupport {
         case 'word':
         case 'text':
           return token;
+        case 'login': {
+          const m = /^([A-Za-z][\w-]*)@(.+)$/.exec(token);
+          return m && parseIp(m[2] ?? '') !== null ? token : null;
+        }
+        case 'vlan':
+        case 'vlans':
+        case 'cidr':
+        case 'mask':
+        case 'secret':
+          return null;
       }
     },
     suggest(kind, partial) {
       if (kind === 'iface') return ifaces().filter((x) => x.startsWith(partial));
       if (kind === 'ip') return knownIps(engine).filter((ip) => ip.startsWith(partial));
+      if (kind === 'login') {
+        // Offer the accounts of switches that have one.
+        return Object.values(engine.state.devices)
+          .flatMap((d) =>
+            d.access?.user ? d.ips.map((ip) => `${d.access?.user?.name ?? ''}@${ip.addr}`) : [],
+          )
+          .filter((x) => x.startsWith(partial));
+      }
       return [];
     },
   };
 }
 
-function dev(ctx: CliContext): DeviceState {
-  const d = ctx.engine.device(ctx.session.device);
-  if (!d) throw new Error(`CLI session for unknown device ${ctx.session.device}`);
-  return d;
-}
+const dev = deviceOf;
 
 interface IfaceView {
   index: number;
@@ -63,17 +77,98 @@ interface IfaceView {
   mac: string;
   adminUp: boolean;
   carrier: boolean;
+  /** Set on the ports of a bond, and on the bond itself. */
+  part?: 'member' | 'bond';
 }
 
 function views(ctx: CliContext): IfaceView[] {
   const d = dev(ctx);
-  return hostIfaces(ctx.engine, d.id).map((name, i) => ({
+  const { bond } = d;
+  const own: IfaceView[] = hostIfaces(ctx.engine, d.id).map((name, i) => ({
     index: i + 2,
     name,
-    mac: d.macs[name] ?? macFor(d.id, name),
+    // Every member of a bond uses the first one's address.
+    mac:
+      d.macs[bond?.members.includes(name) ? (bond.members[0] ?? name) : name] ?? macFor(d.id, name),
     adminUp: d.ports[name]?.adminUp !== false,
     carrier: ctx.engine.link(`${d.id}:${name}`)?.up === true,
+    ...(bond?.members.includes(name) ? { part: 'member' as const } : {}),
   }));
+  if (!bond) return own;
+  const members = own.filter((v) => v.part);
+  return [
+    ...own,
+    {
+      index: own.length + 2,
+      name: bond.name,
+      mac: members[0]?.mac ?? '',
+      adminUp: true,
+      carrier: members.some((v) => v.carrier),
+      part: 'bond',
+    },
+  ];
+}
+
+/** Is an interface (a port, or a bond) connected? */
+function carrierOf(ctx: CliContext, iface: string): boolean {
+  return views(ctx).find((v) => v.name === iface)?.carrier === true;
+}
+
+/** `cat /proc/net/bonding/bond0`, in our own layout. */
+function showBond(ctx: CliContext): CliResult {
+  const d = dev(ctx);
+  const { bond } = d;
+  if (!bond) return error('cat: /proc/net/bonding/bond0: No such file or directory');
+  const f = fabricOf(ctx.engine.state);
+  const seg = exits(f, d.id).find((x) => x.near.iface === bond.name);
+  const active = seg?.near.ports ?? [];
+  const partner = seg
+    ? f.segments.includes(seg.seg) && seg.far.iface.startsWith('Port-channel')
+    : false;
+  return lines(
+    `Bond: ${bond.name}`,
+    'Mode: 802.3ad link aggregation (LACP)',
+    `Link: ${carrierOf(ctx, bond.name) ? 'up' : 'down'}`,
+    `LACP partner: ${partner ? 'agreed' : 'none, using one link'}`,
+    `Active members: ${active.length} of ${bond.members.length}`,
+    ...bond.members.flatMap((m) => {
+      const link = ctx.engine.link(`${d.id}:${m}`);
+      return [
+        '',
+        `Member: ${m}`,
+        `  Link: ${link?.up ? `up, ${link.speed ?? 0} Mb/s` : 'down'}`,
+        `  In use: ${active.includes(m) ? 'yes' : 'no'}`,
+      ];
+    }),
+  );
+}
+
+const SSH_WORDS = {
+  'no-route': 'Network is unreachable',
+  timeout: 'Connection timed out',
+  refused: 'Connection refused',
+} as const;
+
+function ssh(ctx: CliContext, login: string): CliResult {
+  const at = login.indexOf('@');
+  const [user, ip] = [login.slice(0, at), login.slice(at + 1)];
+  const r = ctx.engine.sshTo(ctx.session.device, ip);
+  if (!r.ok) return error(`ssh: connect to host ${ip} port 22: ${SSH_WORDS[r.why]}`);
+  if (ctx.engine.model(r.device)?.kind !== 'switch')
+    return error(`${login}: Permission denied (publickey).`);
+  ctx.session.ask = { kind: 'ssh', device: r.device, user, ip, tries: 0 };
+  return lines();
+}
+
+function traceroute(ctx: CliContext, ip: string): CliResult {
+  const head = `traceroute to ${ip} (${ip}), 30 hops max, 60 byte packets`;
+  const r = ctx.engine.ping(ctx.session.device, ip, 3);
+  if (!r.ok || r.value.kind === 'no-route')
+    return error('traceroute: connect: Network is unreachable');
+  const times = r.value.probes.map((p) => (p.rttMs === null ? '*' : `${ms3(p.rttMs)} ms`));
+  // Both ends are in one network, so there is no router on the way: one hop or nothing.
+  const hop = times.every((t) => t === '*') ? ' 1  * * *' : ` 1  ${ip}  ${times.join('  ')}`;
+  return lines(head, hop);
 }
 
 function ipLinkLines(ctx: CliContext, only: string | null, withAddresses: boolean): string[] {
@@ -93,11 +188,13 @@ function ipLinkLines(ctx: CliContext, only: string | null, withAddresses: boolea
       'BROADCAST',
       'MULTICAST',
       ...(v.adminUp ? ['UP'] : []),
+      ...(v.part === 'member' ? ['SLAVE'] : v.part === 'bond' ? ['MASTER'] : []),
       ...(v.carrier ? ['LOWER_UP'] : []),
     ];
+    const master = v.part === 'member' ? ` master ${d.bond?.name ?? ''}` : '';
     const state = v.carrier && v.adminUp ? 'UP' : 'DOWN';
     text.push(
-      `${v.index}: ${v.name}: <${flags.join(',')}> mtu 1500 qdisc mq state ${state}`,
+      `${v.index}: ${v.name}: <${flags.join(',')}> mtu 1500 qdisc mq${master} state ${state}`,
       `    link/ether ${v.mac} brd ff:ff:ff:ff:ff:ff`,
     );
     if (!withAddresses) continue;
@@ -127,7 +224,7 @@ function ipRoute(ctx: CliContext): CliResult {
   return lines(
     ...d.ips.map((ip) => {
       const { network } = subnetOf(ip.addr, ip.prefix);
-      const up = ctx.engine.link(`${d.id}:${ip.iface}`)?.up === true;
+      const up = carrierOf(ctx, ip.iface);
       return `${network}/${ip.prefix} dev ${ip.iface} proto kernel scope link src ${ip.addr}${up ? '' : ' linkdown'}`;
     }),
   );
@@ -170,6 +267,16 @@ function ping(ctx: CliContext, ip: string, countText?: string): CliResult {
 function ethtool(ctx: CliContext, iface: string): CliResult {
   if (iface === 'lo') return error('Settings for lo: no link settings (loopback)');
   const d = dev(ctx);
+  if (iface === d.bond?.name) {
+    const f = fabricOf(ctx.engine.state);
+    const links = exits(f, d.id).find((x) => x.near.iface === iface)?.seg.links ?? [];
+    const total = links.reduce((sum, l) => sum + (ctx.engine.state.links[l]?.speed ?? 0), 0);
+    return lines(
+      `Settings for ${iface}:`,
+      `        Speed: ${total ? `${total}Mb/s` : 'Unknown!'}`,
+      `        Link detected: ${total ? 'yes' : 'no'}`,
+    );
+  }
   const pm = dataPorts(ctx.engine, d.id).find((p) => p.name === iface);
   const link = ctx.engine.link(`${d.id}:${iface}`);
   const up = link?.up === true;
@@ -273,6 +380,14 @@ const pingAfterAddress: CommandNode = {
 
 export const LINUX_TREE: CommandNode[] = [
   {
+    word: 'cat',
+    exact: true,
+    help: 'cli.help.cat',
+    children: [
+      { word: '/proc/net/bonding/bond0', exact: true, help: 'cli.help.catBond', run: showBond },
+    ],
+  },
+  {
     word: 'clear',
     exact: true,
     help: 'cli.help.clearScreen',
@@ -343,6 +458,32 @@ export const LINUX_TREE: CommandNode[] = [
       { ...pingAfterAddress, children: [pingCount([], runPing)] },
     ],
   },
+  {
+    word: 'ssh',
+    exact: true,
+    help: 'cli.help.ssh',
+    children: [
+      {
+        word: '<user@address>',
+        arg: 'login',
+        help: 'cli.help.sshLogin',
+        run: (ctx, a) => ssh(ctx, a['<user@address>'] ?? ''),
+      },
+    ],
+  },
+  {
+    word: 'traceroute',
+    exact: true,
+    help: 'cli.help.traceroute',
+    children: [
+      {
+        word: '<address>',
+        arg: 'ip',
+        help: 'cli.help.ipAddress',
+        run: (ctx, a) => traceroute(ctx, a['<address>'] ?? ''),
+      },
+    ],
+  },
 ];
 
 export function linuxPrompt(hostname: string): string {
@@ -374,6 +515,14 @@ export function linuxProblem(
     case 'ethtool':
       if (problem.kind === 'invalid') return error(`ethtool: no such interface: ${problem.token}`);
       return error('Usage: ethtool <interface> | ethtool -S <interface>');
+    case 'cat':
+      if (problem.kind === 'invalid')
+        return error(`cat: ${problem.token}: No such file or directory`);
+      return error('cat: usage: cat <file>');
+    case 'ssh':
+      return error('usage: ssh <user>@<address>');
+    case 'traceroute':
+      return error('usage: traceroute <address>');
     default:
       return error(`${cmd}: invalid arguments`);
   }

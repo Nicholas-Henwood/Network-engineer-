@@ -66,6 +66,12 @@ export default function XtermView({ device }: { device: string }) {
     const redraw = () => {
       const p = prompt();
       if (p === null) return;
+      const secret = gameStore.getState().session?.terminalAsksSecret(device) === true;
+      // As on real equipment, a password shows nothing at all while it is typed.
+      if (secret) {
+        term.write(`\r\x1b[K${p}`);
+        return;
+      }
       term.write(`\r\x1b[K${p}${line.buffer}`);
       const back = line.buffer.length - line.cursor;
       if (back > 0) term.write(`\x1b[${back}D`);
@@ -115,7 +121,8 @@ export default function XtermView({ device }: { device: string }) {
         redraw();
         return;
       }
-      if (data === '?' && kind === 'switch') {
+      const asking = gameStore.getState().session?.terminalAsksSecret(device) === true;
+      if (data === '?' && kind === 'switch' && !asking) {
         const text = line.buffer;
         runAndShow(`${text}?`);
         line = { ...EMPTY_LINE, buffer: text, cursor: text.length };

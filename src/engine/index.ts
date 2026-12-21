@@ -43,12 +43,18 @@ export { endKey, latestFibreTest } from './l1/fibre';
 export { isMultimode, type OpticReadings } from './l1/optics';
 export { GOOD_PAIRS, SPLIT_PAIRS, linkCertified, latestLeadTest } from './l1/certifier';
 export { parseIp, sameSubnet, type PingOutcome, type PingProbe } from './net/ping';
+export type { Trace, TraceEnd, TraceFrame, TraceOut, TraceStep } from './net/trace';
+export type { ConfigChange, Mismatch } from './l2/apply';
+export { accessOf } from './l2/apply';
+export { isSwitch, l2Config, portConfig, vlanExists, vlansOf } from './l2/config';
 export {
   openSession,
   runLine,
+  asksSecret,
   prompt as cliPrompt,
   complete as completeCommand,
   normaliseSwitchIface,
+  type CliAsk,
   type CliKind,
   type CliLine,
   type CliResult,

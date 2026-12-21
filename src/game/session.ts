@@ -12,6 +12,7 @@
  */
 import {
   Engine,
+  asksSecret,
   cliPrompt,
   completeCommand,
   findPortModel,
@@ -691,6 +692,12 @@ export class GameSession {
     return t && !t.closed ? cliPrompt(this.engine, t) : null;
   }
 
+  /** Is the terminal waiting for a password? The UI must not show what is typed. */
+  terminalAsksSecret(device: string): boolean {
+    const t = this.g.terminals[device];
+    return t !== undefined && !t.closed && asksSecret(t);
+  }
+
   completeCommand(device: string, input: string): Completion {
     const t = this.g.terminals[device];
     return t ? completeCommand(this.engine, t, input) : { partial: '', options: [] };
@@ -705,15 +712,16 @@ export class GameSession {
     if (!t || t.closed) return fail('terminal-closed');
     const o = runLine(this.engine, t, line);
     this.g.terminals[device] = o.session;
-    const typed = line.trim();
+    // Passwords are masked before anything is stored, and answers don't go in the history.
+    const typed = o.shown.trim();
     if (typed) {
-      this.g.history = [...this.g.history.filter((h) => h !== typed), typed].slice(-50);
+      if (!t.ask) this.g.history = [...this.g.history.filter((h) => h !== typed), typed].slice(-50);
       this.log(
         'command',
-        o.command ? `${device} ${o.command}` : `${device} ! ${typed}`,
+        o.command ? `${o.device} ${o.command}` : `${o.device} ! ${typed}`,
         o.command !== null,
         {
-          input: line,
+          input: o.shown,
           output: o.lines.map((l) => (l.kind === 'help' ? `${l.word}  ${l.key}` : l.text)),
         },
       );
