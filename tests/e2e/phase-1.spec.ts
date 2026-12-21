@@ -3,7 +3,17 @@
  * desktop and phone set-ups.
  */
 import { expect, test } from '@playwright/test';
-import { goToRack, hook, openCart, settle, tapControl, tapTarget } from './helpers';
+import { act1Quiz } from '../../content/quiz/act-1';
+import {
+  goToRack,
+  hook,
+  isTouch,
+  navTop,
+  openCart,
+  settle,
+  tapControl,
+  tapTarget,
+} from './helpers';
 import {
   choose,
   closeTool,
@@ -19,6 +29,8 @@ import {
   phaseShot,
   quizAndDebrief,
   startMission,
+  arrowTo,
+  tabTo,
   verify,
 } from './mission-helpers';
 
@@ -205,5 +217,134 @@ test.describe('Phase 1', () => {
 
     expect(await verify(page, info)).toEqual({});
     expect(await quizAndDebrief(page, info, '1.3')).toBe(100);
+  });
+
+  test('power cut mid-mission: the attempt resumes within one action', async ({
+    page,
+    context,
+    browser,
+  }, info) => {
+    await page.goto('/');
+    await startMission(page, info, '1.1');
+    await goToRack(page, info, 'A02', 'front');
+    await openCart(page, info);
+    await tapControl(page, info, 'bring-cart');
+    await openCart(page, info);
+    await tapControl(page, info, 'take-r:kx-rails-2u:0');
+    await tapTarget(page, info, 'slot:A02:20');
+    await openCart(page, info);
+    await tapControl(page, info, 'take-d:srv-02');
+    // The last action before the cut: the server is in hand. Give the 300 ms autosave a moment,
+    // then kill the tab outright (no unload, no pagehide, no chance to save).
+    await page.waitForTimeout(600);
+    // What is on disk at this instant is all that survives: no unload or pagehide runs.
+    const state = await context.storageState({ indexedDB: true });
+    const u = info.project.use;
+    const fresh = await browser.newContext({
+      storageState: state,
+      ...(u.viewport ? { viewport: u.viewport } : {}),
+      ...(u.userAgent ? { userAgent: u.userAgent } : {}),
+      hasTouch: u.hasTouch ?? false,
+      isMobile: u.isMobile ?? false,
+      deviceScaleFactor: u.deviceScaleFactor ?? 1,
+      baseURL: u.baseURL ?? 'http://127.0.0.1:4174',
+    });
+    const again = await fresh.newPage();
+    await again.goto('/');
+    await expect(again.getByTestId('continue')).toContainText('Rack and stack');
+    await tapControl(again, info, 'continue');
+    await settle(again);
+    expect(await hook(again, 'phase')).toBe('do');
+    expect(await navTop(again)).toEqual({ level: 'rack', rack: 'A02', side: 'front' });
+    expect(await hook(again, 'hand')).toEqual({ kind: 'device', device: 'srv-02' });
+    expect(await hook(again, 'cartAt')).toBe('A02');
+    await phaseShot(again, info, 'power-cut-resumed');
+    await fresh.close();
+  });
+
+  test('Mission 1.1 with the keyboard only (desktop)', async ({ page }, info) => {
+    test.skip(isTouch(info), 'Keyboard route runs on the desktop set-up.');
+    await page.goto('/');
+    await expect(page.getByTestId('title-screen')).toBeVisible();
+    await tabTo(page, 'mission-1.1');
+    await expect(page.getByTestId('mission-briefing')).toBeVisible();
+    await tabTo(page, 'mission-next');
+    await expect(page.getByTestId('mission-learn')).toBeVisible();
+    await tabTo(page, 'mission-next');
+    await expect.poll(() => hook(page, 'phase')).toBe('do');
+    await settle(page);
+
+    await arrowTo(page, 'building:hall-a');
+    await page.keyboard.press('Enter');
+    await arrowTo(page, 'row:A');
+    await page.keyboard.press('Enter');
+    await arrowTo(page, 'rack:A02');
+    await page.keyboard.press('Enter');
+    await settle(page);
+    expect(await navTop(page)).toEqual({ level: 'rack', rack: 'A02', side: 'front' });
+
+    await tabTo(page, 'bring-cart');
+    await tabTo(page, 'take-r:kx-rails-2u:0');
+    await arrowTo(page, 'slot:A02:20');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => hook(page, 'hand')).toBeNull();
+    await tabTo(page, 'take-d:srv-02');
+    await arrowTo(page, 'slot:A02:20');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('mount-front')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await hook(page, 'device', 'srv-02'))?.location)
+      .toMatchObject({ kind: 'rack', u: 20, side: 'front' });
+
+    await page.keyboard.press('f');
+    await settle(page);
+    for (const [psu, outlet] of [
+      ['PSU1', 'a02-pdu-a:OUT06'],
+      ['PSU2', 'a02-pdu-b:OUT06'],
+    ] as const) {
+      await tabTo(page, 'stock-power-1m');
+      await arrowTo(page, `port:srv-02:${psu}`);
+      await page.keyboard.press('Enter');
+      await arrowTo(page, `port:${outlet}`);
+      await page.keyboard.press('Enter');
+      await expect.poll(() => hook(page, 'hand')).toBeNull();
+    }
+    await page.keyboard.press('f');
+    await settle(page);
+    await arrowTo(page, 'button:srv-02');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await hook(page, 'device', 'srv-02'))?.powerButton).toBe(true);
+
+    await tabTo(page, 'tool-label-maker');
+    await tabTo(page, 'label-mode-device');
+    await tabTo(page, 'label-device-rack', false);
+    await page.keyboard.type('A02');
+    await tabTo(page, 'label-device-device', false);
+    await page.keyboard.type('U20');
+    await expect(page.getByTestId('label-text')).toHaveValue('A02-U20 SRV-02');
+    await tabTo(page, 'label-print');
+    await tabTo(page, 'tool-close');
+    await arrowTo(page, 'device:srv-02');
+    await page.keyboard.press('i');
+    await expect(page.getByTestId('info-card')).toBeVisible();
+    await expect(page.getByTestId('info-card').locator('[data-action="stick-0"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => hook(page, 'labelsOn', 'device', 'srv-02')).toEqual(['A02-U20 SRV-02']);
+
+    await tabTo(page, 'tool-tablet');
+    await tabTo(page, 'verify');
+    await expect(page.getByTestId('mission-verify')).toBeVisible();
+    expect((await hook(page, 'run'))?.results?.every((r) => r.pass)).toBe(true);
+    await tabTo(page, 'to-quiz');
+    await expect(page.getByTestId('mission-quiz')).toBeVisible();
+    for (const item of (await hook(page, 'run'))?.quiz.items ?? []) {
+      const q = act1Quiz.find((x) => x.id === item);
+      await tabTo(page, `quiz-${item}-${q?.answer ?? 'a'}`);
+    }
+    await tabTo(page, 'quiz-finish');
+    await expect(page.getByTestId('mission-debrief')).toBeVisible();
+    expect((await hook(page, 'run'))?.score?.total).toBe(100);
+    await phaseShot(page, info, '1.1-keyboard-debrief');
   });
 });

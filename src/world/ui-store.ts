@@ -18,7 +18,7 @@ export interface DragLine {
 
 export interface WorldUi {
   /** Info card for a target, anchored at a screen point. */
-  info: { id: string; x: number; y: number } | null;
+  info: { id: string; x: number; y: number; keyboard?: boolean } | null;
   panel: 'cart' | 'shelf' | null;
   /** The tool panel open beside the view (tablet, laptop, certifier, label maker). */
   tool: ToolId | null;

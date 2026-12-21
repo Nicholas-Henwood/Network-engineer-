@@ -264,3 +264,47 @@ export async function command(
   }
   await expect.poll(async () => (await hook(page, 'commands')).length).toBeGreaterThan(before);
 }
+
+/** Keyboard only: press Tab until the control with this test id has focus, then Enter. */
+export async function tabTo(page: Page, testId: string, press = true): Promise<void> {
+  for (let i = 0; i < 120; i++) {
+    const on = await page.evaluate(
+      (id) => (document.activeElement as HTMLElement | null)?.dataset['testid'] === id,
+      testId,
+    );
+    if (on) {
+      if (press) await page.keyboard.press('Enter');
+      return;
+    }
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reached ${testId}`);
+}
+
+const focusedTarget = (page: Page) =>
+  page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['target'] ?? null);
+
+/** Keyboard only: Tab into the game view, then use the arrow keys to reach a target. */
+export async function arrowTo(page: Page, id: string): Promise<void> {
+  for (let i = 0; i < 120 && (await focusedTarget(page)) === null; i++)
+    await page.keyboard.press('Tab');
+  const seen = new Map<string, number>();
+  for (let i = 0; i < 80; i++) {
+    await settle(page);
+    const cur = await focusedTarget(page);
+    if (cur === id) return;
+    const all = await hook(page, 'targets');
+    const a = all.find((t) => t.id === cur);
+    const b = all.find((t) => t.id === id);
+    if (!a || !b) throw new Error(`arrowTo: no target ${b ? (cur ?? '?') : id}`);
+    const dx = b.rect.x + b.rect.w / 2 - (a.rect.x + a.rect.w / 2);
+    const dy = b.rect.y + b.rect.h / 2 - (a.rect.y + a.rect.h / 2);
+    // Prefer the bigger gap; if that direction got stuck here before, try the other one.
+    const n = seen.get(cur ?? '') ?? 0;
+    seen.set(cur ?? '', n + 1);
+    const horiz = Math.abs(dx) > Math.abs(dy) !== n % 2 > 0;
+    const key = horiz ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : dy > 0 ? 'ArrowDown' : 'ArrowUp';
+    await page.keyboard.press(key);
+  }
+  throw new Error(`Arrow keys never reached ${id}`);
+}

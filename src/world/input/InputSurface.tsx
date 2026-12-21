@@ -294,6 +294,25 @@ export function InputSurface({ minPx }: { minPx: number }) {
       ArrowUp: 'up',
       ArrowDown: 'down',
     };
+    // I, the context-menu key or Shift+F10: open the focused target's info card.
+    if (
+      e.key === 'i' ||
+      e.key === 'I' ||
+      e.key === 'ContextMenu' ||
+      (e.shiftKey && e.key === 'F10')
+    ) {
+      const id = worldUi.getState().focusId;
+      const tg = targets.find((x) => x.id === id);
+      const kind = tg?.action.type;
+      if (!tg || (kind !== 'port' && kind !== 'device' && kind !== 'button')) return;
+      e.preventDefault();
+      if (tg.action.type === 'port') gameStore.getState().session?.inspect(tg.action.port);
+      const l = worldUi.getState().laid.find((x) => x.target.id === tg.id);
+      const x = l ? l.rect.x + l.rect.w / 2 : rig.vp.w / 2;
+      const y = l ? l.rect.y + l.rect.h / 2 : rig.vp.h / 2;
+      worldUi.setState({ info: { id: tg.id, x, y, keyboard: true } });
+      return;
+    }
     const dir = dirs[e.key];
     if (!dir) return;
     e.preventDefault();

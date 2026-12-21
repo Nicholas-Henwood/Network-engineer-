@@ -2,6 +2,7 @@
  * Info card: hover (mouse) or long-press (touch) on a port, device or button shows its name,
  * label and live engine state, with the actions that make sense right now.
  */
+import { useEffect, useRef } from 'react';
 import { useT } from '../../i18n';
 import { findPortModel, splitPortRef } from '../../game/geometry';
 import { gameStore, useGame } from '../../ui/hooks';
@@ -10,8 +11,23 @@ import { buildTargetsForState } from '../targets/current';
 
 const CARD_W = 260;
 
+/** Opened from the keyboard: focus the card's first button, and give focus back on close. */
+function useKeyboardFocus(card: React.RefObject<HTMLDivElement | null>) {
+  const info = useWorldUi((s) => s.info);
+  const id = info?.keyboard ? info.id : null;
+  useEffect(() => {
+    if (!id) return;
+    card.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => {
+      document.querySelector<HTMLButtonElement>(`[data-target="${CSS.escape(id)}"]`)?.focus();
+    };
+  }, [id, card]);
+}
+
 export function InfoCard() {
   const t = useT();
+  const cardRef = useRef<HTMLDivElement>(null);
+  useKeyboardFocus(cardRef);
   const info = useWorldUi((s) => s.info);
   const session = useGame((s) => s.session);
   useGame((s) => s.rev);
@@ -181,6 +197,7 @@ export function InfoCard() {
 
   return (
     <div
+      ref={cardRef}
       role="dialog"
       aria-label={title}
       data-testid="info-card"

@@ -6,11 +6,15 @@ import { useEffect, useState } from 'react';
 import { createGameStore, type GameStore } from '../game/store';
 import { effectiveMode, minTargetPx, type DeviceEnv, type Mode } from '../game/mode';
 import { idbStorage } from '../save/storage';
+import { requestPersistentStorage } from '../save/persistence';
 
 export const gameStore = createGameStore({
   storage: idbStorage(),
   win: typeof window !== 'undefined' ? window : undefined,
   doc: typeof document !== 'undefined' ? document : undefined,
+  // After the first finished mission, ask the browser not to clear our storage.
+  requestPersist: () =>
+    requestPersistentStorage(typeof navigator !== 'undefined' ? navigator.storage : undefined),
 });
 
 export function useGame<T>(selector: (s: GameStore) => T): T {
