@@ -278,6 +278,8 @@ export interface DeviceState {
   trafficFps: number;
   /** Switches: saved configuration (null = never saved). */
   startup: SwitchConfig | null;
+  /** Power supplies that have failed, by number. */
+  badPsus?: number[];
   /** Switches: VLANs, port modes, spanning tree and groups (defaults when absent). */
   l2?: SwitchL2;
   access?: SwitchAccess;

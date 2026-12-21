@@ -558,6 +558,19 @@ export class Engine {
   }
 
   /** Take a new cable from stock. */
+  /** Swap a failed power supply for a new one. Its cord must be out first. */
+  swapPsu(deviceId: string, psu: number): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    const inlet = this.catalogue.devices[dev.model]?.ports.find((p) => p.psu === psu);
+    if (!inlet) return err('unknown-port');
+    if (!dev.badPsus?.includes(psu)) return err('psu-works');
+    if (dev.ports[inlet.name]?.plug) return err('cord-attached');
+    dev.badPsus = dev.badPsus.filter((n) => n !== psu);
+    this.commit([]);
+    return ok();
+  }
+
   createCable(modelId: string): Result<string> {
     if (!this.catalogue.cables[modelId]) return err('unknown-model');
     const id = this.nextId('cable-');

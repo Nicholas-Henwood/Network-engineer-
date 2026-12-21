@@ -36,6 +36,8 @@ export type ReasonCode =
   | 'cage-occupied'
   | 'not-fibre'
   | 'fibre-in-use'
+  | 'psu-works'
+  | 'cord-attached'
   | 'not-a-switch'
   | 'bad-vlan'
   | 'unknown-vlan'

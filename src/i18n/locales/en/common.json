@@ -233,6 +233,8 @@
     "cage-occupied": "There is already a transceiver in that cage.",
     "not-fibre": "That tool only works on fibre.",
     "fibre-in-use": "The other end is still plugged into equipment. Unplug it before you send light.",
+    "psu-works": "That power supply is working. Leave it in.",
+    "cord-attached": "Unplug the power cord from that supply first.",
     "not-a-switch": "Only a switch can do that.",
     "bad-vlan": "VLAN numbers run from 1 to 4094.",
     "unknown-vlan": "That VLAN doesn't exist on this switch.",

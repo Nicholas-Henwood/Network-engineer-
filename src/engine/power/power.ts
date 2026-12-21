@@ -4,7 +4,7 @@
  *
  * Rules:
  * - A PDU is live when its feed is live, its breaker hasn't tripped and it is installed.
- * - A PSU is live when its inlet is corded to an outlet on a live PDU.
+ * - A PSU is live when it works and its inlet is corded to an outlet on a live PDU.
  * - A device is on when it is mounted, switched on and at least one PSU is live.
  * - A powered device draws its rated watts, shared equally by its live PSUs.
  * - A PDU whose load goes over its breaker rating (amps × volts) trips. Its devices then draw
@@ -58,7 +58,8 @@ export function computePower(st: EngineState, catalogue: Catalogue, events: Engi
       const liveFrom: DeviceState[] = [];
       for (const p of inlets) {
         const pdu = isInstalled(d) ? outletFeeding(st, d, p.name) : null;
-        const live = pdu?.powered === true;
+        const bad = p.psu !== undefined && d.badPsus?.includes(p.psu) === true;
+        const live = pdu?.powered === true && !bad;
         d.psuLive[String(p.psu)] = live;
         if (live) liveFrom.push(pdu);
       }
