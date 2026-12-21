@@ -1,6 +1,6 @@
 # Cold Aisle: build plan for Phase 0 and Phase 1
 
-**Status:** approved 2026-12-07, with your answers recorded in section 9.1 · revised the same day for the "2.5D first" strategy
+**Status:** approved 2026-12-07, with your answers recorded in section 9.1 · revised the same day for the "2.5D first" strategy · Phases 0–1 built; differences from this plan are in section 9.4
 **Covers:** Phase 0 (Foundations) and Phase 1 (Act 1 vertical slice, Missions 1.1–1.3). Nothing later.
 **Source of truth:** `docs/SPEC.md`. Where this plan and the spec differ, the spec wins until you approve the change. Every difference is listed in section 9.
 
@@ -739,3 +739,26 @@ The engine's data model leaves room for VLANs, transceivers and fibre, so Phase 
 - **R14. Power-cut guarantee.** IndexedDB writes aren't instant, so the action being saved at the moment of a power cut can be lost. That is within the spec's "a few seconds", and the end-to-end test measures it.
 - **R15. Phase 1 is large.** It includes engine L1/L2, the CLI, three missions, six navigation levels, touch and mouse/keyboard input, and the PWA. I'll put correctness and completeness ahead of looks: Phase 1 art stays at "grey-box plus" (clean shapes, real port layouts, working LEDs).
 - **R16. Two different fps targets in the spec.** Section 2 says "60 fps at 1080p on Intel UHD"; the Phase 1 ✅ says "steady 60 fps on Medium in desktop profiling". I'll use "Medium at 1080p with 2× headroom on this PC" as the Phase 1 test, and leave the Intel UHD number to Q11.
+
+### 9.4 How Phases 0–1 were built differently from this plan
+
+These are the places where the build differs from the plan. Each one keeps the plan's goal; tell me if you'd rather any of them went back.
+
+- **Camera: our own rig, not drei's `<CameraControls>`** (changes 2.5, D10).
+  - `src/world/camera` is a small orthographic rig with pan and zoom limits and animated level moves; reduced motion cuts.
+  - It was simpler to keep the zoom levels and the 44 px target rule in step without fighting a general orbit control.
+  - drei is therefore not imported anywhere, and is removed from the dependencies.
+- **Picking: a DOM target layer, not raycasting** (changes 2.5, P0-13).
+  - Every target on the current level is a real, transparent `<button>`, laid over its 3D object from the projected bounding box.
+  - Mouse and touch are hit-tested against the same rectangles. Keyboard, screen readers and Playwright use the buttons directly.
+  - This merges the "hidden DOM list" and picking into one thing, so they can't disagree.
+- **Port level is not used yet** (changes 2.5, P1-10).
+  - Port work happens in the device close-up, zoomed until each port is a 44 px target. The info card (hover, long-press, or `i` / Shift+F10 on the keyboard) shows what the port level would have shown.
+  - The `port` level stays in the save format, so it can be added later without a save migration.
+- **The labelling scheme is a game convention** in the style of TIA-606 (`A02-U20-ETH0`, `A02-U20 SRV-02`, both ends on a lead). TIA-606 itself is a paid standard (R8). The codex presents it as this site's own convention ("On this site a port is written as…").
+- **Verify fast-forwards game time.** Checks that need traffic (counters moving, a clean link) advance the engine's clock by the time needed, so the learner doesn't wait in real time. The results screen says how much time passed.
+- **The ping check runs on a copy of the engine.** Checking "server A can ping server B" doesn't put traffic or ARP entries into the learner's real network.
+- **Quiz options are shuffled in the UI** from a seed, so content can always list the right answer first.
+- **The power-cut test** copies the browser's storage (IndexedDB included) with Playwright's `storageState` mid-mission and opens it in a new browser. Crashing the tab through DevTools broke the test browser itself.
+- **The game clock** ticks once a second while the page is visible and doesn't redraw the scene; only state changes do.
+- **iphone-webkit** can't run on this PC: Playwright's WebKit exits at launch (exit code 3236495362), even after reinstalling it. The other three set-ups run, and the iPhone 15 check is manual.

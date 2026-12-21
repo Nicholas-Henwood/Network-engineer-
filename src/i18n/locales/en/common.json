@@ -84,6 +84,7 @@
     "rear": "rear",
     "menu": "Menu",
     "breadcrumbs": "You are here",
+    "inView": "In view: use the arrow keys to move between items",
     "crumb": {
       "site": "Campus",
       "row": "Row {{row}}",

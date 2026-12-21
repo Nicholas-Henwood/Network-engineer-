@@ -29,9 +29,10 @@ npm run content:check
 npm run e2e          # builds the e2e bundle, then runs Playwright: desktop, phone-landscape,
                      # phone-portrait and iphone-webkit
 npm run ci           # everything above, plus coverage, a production build and the size check
+npm run perf         # scripted play in a visible Chrome window; results go in docs/PERF.md
 ```
 
-Screenshots from the end-to-end runs are written to `docs/screenshots/`.
+Screenshots from the end-to-end runs are written to `docs/screenshots/`. To run only the Chromium set-ups (Playwright's WebKit doesn't start on some Windows machines), add `--project desktop --project phone-landscape --project phone-portrait`.
 
 ## Build
 

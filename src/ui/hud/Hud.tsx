@@ -54,7 +54,7 @@ function TopBar() {
                 {last ? (
                   <span
                     aria-current="location"
-                    className="font-semibold text-white"
+                    className="rounded bg-slate-950/85 px-1.5 py-0.5 font-semibold text-white"
                     data-testid={`crumb-${i + 1}`}
                   >
                     {label}

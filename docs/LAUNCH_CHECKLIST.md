@@ -4,7 +4,9 @@ Work through this before anything is published (a public URL, an app store, or s
 
 ## Names and claims
 
-- [ ] Every name in `content/cast/names.ts` has been searched (web and the CIPC company register) and none belongs to a real company or person in a way that could confuse. Results recorded in `docs/VERIFY.md` (V4).
+- [x] Web search of every name in `content/cast/names.ts` (2026-12-21, results in `docs/VERIFY.md` V4).
+- [ ] CIPC company-register name search for the company names (Kestrel Colocation, Sunveld Outfitters) on the BizPortal or CIPC site.
+- [ ] Repeat the web search for any name added since, and once more in the week before publishing (new companies register all the time).
 - [ ] No text claims accreditation, endorsement or a guaranteed exam pass.
 - [ ] No CompTIA, Cisco, TIA or vendor text is copied anywhere in the game.
 - [ ] Trademarks (e.g. CompTIA, Network+) are used only to describe what the game helps with, with the usual ownership notice.

@@ -380,7 +380,7 @@ export function InputSurface({ minPx }: { minPx: number }) {
     >
       <div
         role="group"
-        aria-label={t('hud.breadcrumbs')}
+        aria-label={t('hud.inView')}
         className="pointer-events-none absolute inset-0"
         onKeyDown={onKeyDown}
         data-testid="target-layer"
