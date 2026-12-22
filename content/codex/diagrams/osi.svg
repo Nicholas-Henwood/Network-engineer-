@@ -16,7 +16,7 @@
   </g>
   <g fill="#334155" font-size="11">
     <text x="350" y="75">data (web page, file)</text><text x="350" y="135">segment: TCP/UDP, ports</text>
-    <text x="350" y="165">packet: IP addresses</text><text x="350" y="195">frame: MAC addresses, check</text><text x="350" y="225">bits: signal, light</text>
+    <text x="350" y="165">packet: IP addresses</text><text x="350" y="195">frame: MACs, error check</text><text x="350" y="225">bits: signal, light</text>
   </g>
   <path d="M500 40 V225" stroke="#334155" stroke-width="2" marker-end="url(#m)"/>
   <defs><marker id="m" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker></defs>

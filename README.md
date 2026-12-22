@@ -2,6 +2,15 @@
 
 A 2.5D data centre simulator that teaches junior network engineering. You work shifts at a fictional colocation campus in Midrand: racking servers, patching, powering up, labelling and fault-finding, on a desktop or a phone, online or off.
 
+There are four acts so far, 19 missions in all:
+
+- **Act 0, Induction:** getting in, safe handling and a hot-swapped power supply, a tour of the site, airflow and a power cut.
+- **Act 1, Copper:** racking, patching, testing and fault-finding copper; the OSI layers; a cable audit; the two cabling standards.
+- **Act 2, Fibre:** optics and fibre trunks, cleaning and inspecting ends, polarity, and a failing transceiver.
+- **Act 3, Switching:** setting up a new switch, VLANs and trunks, a loop, and link aggregation.
+
+Short review shifts bring each skill back in a new place once its mission is done.
+
 Built with Vite, React, TypeScript, React Three Fiber and Zustand. Installable as a PWA; progress is saved on the device.
 
 The full brief is in [docs/SPEC.md](docs/SPEC.md) and the build plan in [docs/PLAN.md](docs/PLAN.md).

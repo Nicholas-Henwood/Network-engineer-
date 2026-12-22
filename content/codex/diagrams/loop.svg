@@ -4,7 +4,7 @@
   <g font-weight="600"><text x="10" y="18" fill="#b91c1c">Spanning tree off: a storm</text><text x="280" y="18" fill="#15803d">Spanning tree on: one port blocked</text></g>
   <g fill="#e2e8f0" stroke="#334155"><rect x="30" y="40" width="200" height="50" rx="6"/><rect x="300" y="40" width="200" height="50" rx="6"/></g>
   <g fill="#0f172a" font-weight="600" text-anchor="middle"><text x="130" y="70">A02-SW1</text><text x="400" y="70">A02-SW1</text></g>
-  <g fill="#334155" font-size="11" text-anchor="middle"><text x="90" y="108">1/33</text><text x="170" y="108">1/34</text><text x="360" y="108">1/33</text><text x="440" y="108">1/34</text></g>
+  <g fill="#334155" font-size="11" text-anchor="middle"><text x="96" y="110" text-anchor="start">1/33</text><text x="164" y="110" text-anchor="end">1/34</text><text x="366" y="124" text-anchor="start">1/33</text><text x="434" y="124" text-anchor="end">1/34</text></g>
   <g fill="none" stroke-width="4"><path d="M90 90 V150 H170 V90" stroke="#dc2626"/><path d="M360 90 V150 H440 V90" stroke="#64748b"/></g>
   <g fill="none" stroke="#dc2626" stroke-width="2"><path d="M100 140 H150" marker-end="url(#a)"/><path d="M160 125 C200 120 210 40 130 30" marker-end="url(#a)"/></g>
   <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker></defs>

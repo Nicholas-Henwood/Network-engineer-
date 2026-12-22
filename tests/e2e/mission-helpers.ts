@@ -64,6 +64,9 @@ export async function openInfo(page: Page, info: TestInfo, id: string): Promise<
     const box = await page.getByTestId('input-surface').boundingBox();
     if (isTouch(info)) await longPress(page, c.x, c.y);
     else {
+      // Hover stays quiet on a target just clicked until the pointer leaves it.
+      const away = c.y + 80 < (box?.height ?? 0) ? c.y + 80 : c.y - 80;
+      await page.mouse.move((box?.x ?? 0) + c.x, (box?.y ?? 0) + away);
       await page.mouse.move((box?.x ?? 0) + c.x + 3, (box?.y ?? 0) + c.y + 3);
       await page.mouse.move((box?.x ?? 0) + c.x, (box?.y ?? 0) + c.y);
     }

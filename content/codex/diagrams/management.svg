@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 220" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -40 520 260" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
   <title id="t">Managing a new switch</title>
   <desc id="d">A laptop is joined to the new switch A02-SW1 by a console cable. The jump host jump-01 reaches A02-SW1 over SSH on VLAN 99, through A01-SW1 and a trunk that carries VLAN 99. The customers' VLANs carry customer traffic, not management.</desc>
   <g fill="#e2e8f0" stroke="#334155">
@@ -21,8 +21,8 @@
   <g fill="#334155" font-size="11" text-anchor="middle">
     <text x="160" y="84">access port,</text><text x="160" y="98">VLAN 99</text>
     <text x="355" y="84">trunk:</text><text x="355" y="98">20, 30, 40, 99</text>
-    <text x="400" y="112" text-anchor="end">console cable:</text><text x="400" y="126" text-anchor="end">works with no address</text>
+    <text x="440" y="122" text-anchor="end">console cable:</text><text x="440" y="136" text-anchor="end">works with no address</text>
   </g>
-  <path d="M65 120 C65 170 250 170 360 110" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="3 3"/>
-  <text x="150" y="190" fill="#7c3aed" font-size="11" text-anchor="middle">SSH on VLAN 99: encrypted, needs a user and keys</text>
+  <path d="M65 20 C65 -30 450 -30 450 20" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="3 3"/>
+  <text x="258" y="-27" fill="#7c3aed" font-size="11" text-anchor="middle">SSH on VLAN 99: encrypted, needs a user and keys</text>
 </svg>

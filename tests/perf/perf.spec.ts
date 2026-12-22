@@ -1,10 +1,20 @@
 /**
  * Scripted play with frame-time recording. Prints one JSON summary line per set-up:
  * fps (median and 5th percentile) while the camera moves between levels and while patching,
- * JS heap after 20 s of play, three.js geometry and texture counts, and frames drawn while idle.
+ * JS heap after 20 s of play, three.js geometry and texture counts, frames drawn while idle, and
+ * the hall's floor-plan overlays (switching through them, then idle with the heat map on).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { goToRack, hook, openCart, settle, tapControl, tapTarget, back } from '../e2e/helpers';
+import {
+  back,
+  goToRack,
+  hook,
+  level,
+  openCart,
+  settle,
+  tapControl,
+  tapTarget,
+} from '../e2e/helpers';
 
 async function startRecording(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -113,7 +123,28 @@ test('scripted play', async ({ page, context }, info) => {
   await page.waitForTimeout(10_000);
   const idleFramesPer10s = (await hook(page, 'frames')) - f0;
 
+  // Overlays: up to the hall, then heat map, security zones and off again.
+  while ((await level(page)) !== 'room') await back(page, info);
+  await settle(page);
+  await hook(page, 'frameWork');
+  await startRecording(page);
+  for (const legend of ['legend-air', 'legend-zones', null]) {
+    await tapControl(page, info, 'hud-overlay');
+    if (legend) await expect(page.getByTestId(legend)).toBeVisible();
+    await settle(page);
+  }
+  const overlays = {
+    ...summary(await stopRecording(page)),
+    work: work(await hook(page, 'frameWork')),
+  };
+  // The heat map left on: it redraws once a game minute, not every frame.
+  await tapControl(page, info, 'hud-overlay');
+  await settle(page);
+  const f1 = await hook(page, 'frames');
+  await page.waitForTimeout(10_000);
+  const idleOverlayFramesPer10s = (await hook(page, 'frames')) - f1;
+
   console.log(
-    `PERF ${info.project.name} ${JSON.stringify({ preset: meta.preset, cpuThrottle: meta.cpu, levels, patching, heapMb, geometries: gpu.geometries, textures: gpu.textures, drawCalls: gpu.calls, idleFramesPer10s })}`,
+    `PERF ${info.project.name} ${JSON.stringify({ preset: meta.preset, cpuThrottle: meta.cpu, levels, patching, heapMb, geometries: gpu.geometries, textures: gpu.textures, drawCalls: gpu.calls, idleFramesPer10s, overlays, idleOverlayFramesPer10s })}`,
   );
 });

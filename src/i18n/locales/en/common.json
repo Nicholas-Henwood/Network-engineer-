@@ -430,6 +430,7 @@
   "terminal": {
     "title": "Terminal",
     "pick": "Connect to",
+    "escape": "Tab completes a command. Esc goes back to the device list.",
     "connect": "Connect",
     "disconnect": "Disconnect",
     "closed": "Session closed.",
