@@ -5,9 +5,13 @@ import { gameStore, useGame } from '../hooks';
 import { useInstallPrompt } from '../../pwa/install';
 import { MISSIONS } from '../../game/missions';
 import { missionCards, type MissionCard } from '../../game/progress';
+import { pickReview, reviewsOpen } from '../../game/reviews';
+import { REVIEWS } from '../../game/missions';
 import type { Translate } from '../../i18n';
 
 function missionTitle(id: string, t: Translate): string {
+  const review = REVIEWS.find((r) => r.id === id);
+  if (review) return t('review.name', { title: review.title });
   const m = MISSIONS.find((x) => x.id === id);
   return m ? `${m.id} ${m.title}` : t(`title.missionName.${id}`, { defaultValue: id });
 }
@@ -111,6 +115,70 @@ function MissionSelect() {
   );
 }
 
+/** Offered once two Acts are finished: an incident that brings back an earlier skill. */
+function ReviewShift() {
+  const t = useT();
+  const progress = useGame((s) => s.progress);
+  const saved = useGame((s) => s.saved);
+  const [confirm, setConfirm] = useState(false);
+  const next = pickReview(progress);
+  if (!reviewsOpen(progress) || !next) return null;
+  const done = Object.values(progress.reviews).reduce((n, r) => n + r.shifts, 0);
+  const start = () => {
+    setConfirm(false);
+    gameStore.getState().startReview();
+  };
+  return (
+    <section className="space-y-2" aria-labelledby="review-h" data-testid="review-shift">
+      <h2 id="review-h" className="text-lg font-semibold text-white">
+        {t('review.title')}
+      </h2>
+      <p className="text-sm text-slate-300">{t('review.about')}</p>
+      <button
+        type="button"
+        className="btn btn-lg w-full"
+        data-testid="start-review"
+        onClick={() => {
+          if (saved) setConfirm(true);
+          else start();
+        }}
+      >
+        {t('review.start')}
+      </button>
+      {confirm && saved && (
+        <div className="rounded-lg bg-amber-900/50 p-2 text-sm text-amber-100" role="alert">
+          <p>
+            {t('title.replaceWarning', {
+              what: t('review.aShift'),
+              current: missionTitle(saved.missionId, t),
+            })}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="review-yes"
+              onClick={start}
+            >
+              {t('title.replaceYes')}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setConfirm(false);
+              }}
+            >
+              {t('title.replaceNo')}
+            </button>
+          </div>
+        </div>
+      )}
+      {done > 0 && <p className="text-xs text-slate-400">{t('review.done', { count: done })}</p>}
+    </section>
+  );
+}
+
 function isIos(): boolean {
   return (
     /iPhone|iPad|iPod/.test(navigator.userAgent) &&
@@ -166,6 +234,7 @@ export function TitleScreen() {
           )}
         </div>
         <MissionSelect />
+        <ReviewShift />
         <div className="flex flex-col gap-2">
           <button
             type="button"

@@ -48,6 +48,36 @@ describe('laptop terminal', () => {
     expect(s.completeCommand('srv-01', 'ip ').options).toEqual([]);
   });
 
+  it('keeps passwords out of the save, the evidence log and the history', () => {
+    const s = freePlay();
+    const secret = 'Tr4iningRack';
+    s.openTerminal('a01-sw1');
+    for (const line of [
+      'enable',
+      'configure terminal',
+      `username nomsa secret ${secret}`,
+      'crypto key generate rsa',
+      'ip ssh',
+    ])
+      s.runCommand('a01-sw1', line);
+    s.openTerminal('srv-01');
+    s.runCommand('srv-01', 'ssh nomsa@10.20.0.2');
+    expect(s.terminalAsksSecret('srv-01')).toBe(true);
+    s.runCommand('srv-01', secret);
+    expect(s.terminalAsksSecret('srv-01')).toBe(false);
+    s.runCommand('srv-01', 'show version');
+    expect(s.evidence.at(-1)?.what).toBe('a01-sw1 show version');
+    expect(JSON.stringify([s.snapshot(), s.evidence])).not.toContain(secret);
+    expect(s.state.history).not.toContain('********');
+    // The session inside ssh survives a save.
+    const back = GameSession.restore(content.sites[0]!, content.catalogue, s.snapshot(), {
+      now: () => 6,
+    });
+    expect(back.terminalPrompt('srv-01')).toBe('A01-SW1>');
+    back.runCommand('srv-01', 'exit');
+    expect(back.terminalPrompt('srv-01')).toBe('admin@srv-01:~$');
+  });
+
   it('refuses devices it can’t open and commands on a closed terminal', () => {
     const s = freePlay();
     expect(s.openTerminal('a01-pp1')).toMatchObject({ ok: false, reason: 'not-a-host' });

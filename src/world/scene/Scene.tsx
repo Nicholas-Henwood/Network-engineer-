@@ -1,8 +1,9 @@
 /**
- * The one shared scene: campus, Hall A, racks, devices, LEDs and cables. Built procedurally
+ * The one shared scene: campus, rooms, racks, devices, LEDs and cables. Built procedurally
  * from the catalogue and site data. Models are full 3D, so the walkable world (Phase 4) can
  * reuse them unchanged.
  */
+import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import {
   CatmullRomCurve3,
@@ -14,7 +15,6 @@ import {
   MeshLambertMaterial,
   Object3D,
   PlaneGeometry,
-  RepeatWrapping,
   TubeGeometry,
   Vector3,
   type Material,
@@ -29,47 +29,18 @@ import {
   RAIL_INSET_M,
   uBottomY,
 } from '../../game/geometry';
-import type { GameSession } from '../../game/session';
 import { useGame } from '../../ui/hooks';
 import { rackHeightM } from '../levels';
 import { cartPosition } from '../targets/build';
-import { canvasTexture, faceTexture, floorTexture, textTexture } from './textures';
+import { canvasTexture, faceTexture } from './textures';
 import { devicePlacement } from './placement';
+import { Label } from './Label';
+import { Overlays, Plant, Points, Room } from './Rooms';
+import { useWorldUi } from '../ui-store';
+import { hallOf, type GameSession } from '../../game/session';
 
 const lambert = (color: string, extra: Partial<{ transparent: boolean; opacity: number }> = {}) =>
   new MeshLambertMaterial({ color, ...extra });
-
-/** A flat text label. `facing` is the direction the readable side faces. */
-function Label(props: {
-  text: string;
-  position: [number, number, number];
-  height: number;
-  facing: 'up' | 'front' | 'rear';
-  colour?: string;
-  background?: string;
-}) {
-  const { texture, aspect } = useMemo(
-    () =>
-      textTexture(props.text, {
-        size: 64,
-        colour: props.colour ?? '#ffffff',
-        ...(props.background ? { background: props.background } : {}),
-      }),
-    [props.text, props.colour, props.background],
-  );
-  const rotation: [number, number, number] =
-    props.facing === 'up'
-      ? [-Math.PI / 2, 0, 0]
-      : props.facing === 'rear'
-        ? [0, Math.PI, 0]
-        : [0, 0, 0];
-  return (
-    <mesh position={props.position} rotation={rotation} renderOrder={2}>
-      <planeGeometry args={[props.height * aspect, props.height]} />
-      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
-    </mesh>
-  );
-}
 
 function Campus({ site, hideHall }: { site: Site; hideHall: boolean }) {
   const colours: Record<string, string> = {
@@ -118,88 +89,6 @@ function Campus({ site, hideHall }: { site: Site; hideHall: boolean }) {
           </group>
         );
       })}
-    </group>
-  );
-}
-
-function Hall({ site }: { site: Site }) {
-  const room = site.rooms[0];
-  const tiles = useMemo(() => {
-    const t = floorTexture().clone();
-    t.wrapS = RepeatWrapping;
-    t.wrapT = RepeatWrapping;
-    if (room) t.repeat.set(room.w / 0.6, room.d / 0.6);
-    t.needsUpdate = true;
-    return t;
-  }, [room]);
-  if (!room) return null;
-  const wallH = 3.4;
-  const t = 0.2;
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[room.x, 0, room.z]}>
-        <planeGeometry args={[room.w, room.d]} />
-        <meshLambertMaterial map={tiles} />
-      </mesh>
-      {[
-        { p: [room.x, wallH / 2, room.z - room.d / 2] as const, s: [room.w, wallH, t] as const },
-        { p: [room.x, wallH / 2, room.z + room.d / 2] as const, s: [room.w, wallH, t] as const },
-        { p: [room.x - room.w / 2, wallH / 2, room.z] as const, s: [t, wallH, room.d] as const },
-        { p: [room.x + room.w / 2, wallH / 2, room.z] as const, s: [t, wallH, room.d] as const },
-      ].map((w, i) => (
-        <mesh key={i} position={[...w.p]}>
-          <boxGeometry args={[...w.s]} />
-          <meshLambertMaterial color="#dfe3e8" />
-        </mesh>
-      ))}
-      {room.coldAisles.map((a, i) => (
-        <group key={`c${i}`}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[a.x, 0.004, a.z]}>
-            <planeGeometry args={[a.w, a.d]} />
-            <meshBasicMaterial color="#3a86e0" transparent opacity={0.28} depthWrite={false} />
-          </mesh>
-          <Label
-            text="COLD AISLE"
-            position={[a.x + a.w / 2 + 1.4, 0.01, a.z]}
-            height={0.45}
-            facing="up"
-            colour="#1f5fae"
-          />
-        </group>
-      ))}
-      {room.hotAisles.map((a, i) => (
-        <group key={`h${i}`}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[a.x, 0.004, a.z]}>
-            <planeGeometry args={[a.w, a.d]} />
-            <meshBasicMaterial color="#e0573a" transparent opacity={0.28} depthWrite={false} />
-          </mesh>
-          <Label
-            text="HOT AISLE"
-            position={[a.x + a.w / 2 + 1.3, 0.01, a.z]}
-            height={0.45}
-            facing="up"
-            colour="#b23a1f"
-          />
-        </group>
-      ))}
-      {/* Stock shelf */}
-      <mesh position={[room.shelf.x, 0.9, room.shelf.z]}>
-        <boxGeometry args={[2, 1.8, 0.5]} />
-        <meshLambertMaterial color="#8a6f4a" />
-      </mesh>
-      <Label text="STOCK" position={[room.shelf.x, 1.82, room.shelf.z]} height={0.35} facing="up" />
-      {/* Door */}
-      <mesh position={[room.door.x + 0.05, 1.05, room.door.z]}>
-        <boxGeometry args={[0.12, 2.1, 1.2]} />
-        <meshLambertMaterial color="#4a5563" />
-      </mesh>
-      <Label
-        text="DOOR"
-        position={[room.door.x + 0.9, 0.01, room.door.z]}
-        height={0.35}
-        facing="up"
-        colour="#4a5563"
-      />
     </group>
   );
 }
@@ -471,7 +360,12 @@ function Leds({ session, rev }: { session: GameSession; rev: number }) {
           const link = engine.state.links[`${dev.id}:${p.name}`];
           colour = link?.up ? (link.errorRate > 0 ? LED_AMBER : LED_GREEN) : LED_OFF;
         } else if (p.role === 'power-in' && p.psu !== undefined) {
-          colour = dev.psuLive[String(p.psu)] ? LED_GREEN : LED_OFF;
+          // A failed supply shows its fault light.
+          colour = dev.badPsus?.includes(p.psu)
+            ? LED_AMBER
+            : dev.psuLive[String(p.psu)]
+              ? LED_GREEN
+              : LED_OFF;
         }
         if (!colour) continue;
         const xMm = p.xMm - p.wMm * 0.32;
@@ -589,8 +483,20 @@ function tubeCache(session: GameSession): Map<string, TubeGeometry> {
   return c;
 }
 
+type PlugSize = 'power' | 'rj45' | 'lc';
+const PLUG: Record<PlugSize, [number, number, number]> = {
+  power: [0.022, 0.016, 0.032],
+  rj45: [0.0115, 0.0085, 0.024],
+  lc: [0.0105, 0.0075, 0.03],
+};
+
 /** Cables along the engine's routes, cable ends in hand, plugs and the permanent-link bundle. */
 function Cables({ session, rev }: { session: GameSession; rev: number }) {
+  const lit = useWorldUi((s) => s.lit);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+  }, [lit, invalidate]);
   // Tube geometry is the costly part, so it is kept per cable and route and only rebuilt for the
   // cables that moved. Plugging one lead then rebuilds one tube, not all of them.
   const items = useMemo(() => {
@@ -607,16 +513,22 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
       }
       return g;
     };
-    const out: { key: string; geo: TubeGeometry; colour: string }[] = [];
-    const plugs: { key: string; pos: Vec3; n: number; colour: string; power: boolean }[] = [];
+    const out: { key: string; ids: string[]; geo: TubeGeometry; colour: string }[] = [];
+    const plugs: { key: string; pos: Vec3; n: number; colour: string; size: PlugSize }[] = [];
     for (const c of Object.values(engine.state.cables)) {
       const model = engine.catalogue.cables[c.model];
       if (!model) continue;
       const power = model.kind === 'power';
-      const radius = power ? 0.0042 : 0.0032;
+      const radius = power ? 0.0042 : model.fibre ? 0.0022 : 0.0032;
+      const size: PlugSize = power ? 'power' : model.fibre ? 'lc' : 'rj45';
       const route = engine.cableRoute(c.id);
       if (route) {
-        out.push({ key: c.id, geo: tubeOf(c.id, route.points, radius), colour: model.colour });
+        out.push({
+          key: c.id,
+          ids: [c.id],
+          geo: tubeOf(c.id, route.points, radius),
+          colour: model.colour,
+        });
       }
       for (const end of ['a', 'b'] as const) {
         const ref = c.ends[end];
@@ -625,7 +537,7 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
         if (!place) continue;
         const at = place.position;
         const n = place.normal.z;
-        plugs.push({ key: `${c.id}${end}`, pos: at, n, colour: model.colour, power });
+        plugs.push({ key: `${c.id}${end}`, pos: at, n, colour: model.colour, size });
         if (!route) {
           // One end plugged, the other in hand: the lead runs out towards the player, drooping a
           // little. Seen face-on it is a short stub that leaves the ports below it clear.
@@ -637,6 +549,7 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
           ];
           out.push({
             key: `${c.id}-tail`,
+            ids: [c.id],
             geo: tubeOf(`${c.id}-tail`, tail, radius),
             colour: model.colour,
           });
@@ -644,13 +557,15 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
       }
     }
     // Permanent links: one bundle per pair of panels, through the overhead tray.
-    const bundles = new Map<string, { a: string; b: string }>();
+    const bundles = new Map<string, { a: string; b: string; ids: string[] }>();
     for (const l of engine.state.permanentLinks) {
       const a = l.a.split(':')[0] ?? '';
       const b = l.b.split(':')[0] ?? '';
-      bundles.set([a, b].sort().join('|'), { a, b });
+      const key = [a, b].sort().join('|');
+      const ids = bundles.get(key)?.ids ?? [];
+      bundles.set(key, { a, b, ids: [...ids, `${l.a}|${l.b}`] });
     }
-    for (const [key, { a, b }] of bundles) {
+    for (const [key, { a, b, ids }] of bundles) {
       const pa = backOfDevice(session, a);
       const pb = backOfDevice(session, b);
       const rowTray = trayHeight(session, a);
@@ -663,7 +578,15 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
         { ...pb, y: rowTray - 0.05, z: pb.z * 0.5 },
         pb,
       ];
-      out.push({ key: `pl-${key}`, geo: tubeOf(`pl-${key}`, pts, 0.014), colour: '#4f6d8f' });
+      const fibre = ids.some(
+        (id) => engine.state.permanentLinks.find((l) => `${l.a}|${l.b}` === id)?.fibre,
+      );
+      out.push({
+        key: `pl-${key}`,
+        ids,
+        geo: tubeOf(`pl-${key}`, pts, fibre ? 0.008 : 0.014),
+        colour: fibre ? '#3f8f94' : '#4f6d8f',
+      });
     }
     // Free the tubes no longer drawn.
     for (const [k, g] of cache) {
@@ -688,13 +611,17 @@ function Cables({ session, rev }: { session: GameSession; rev: number }) {
     <group>
       {items.out.map((t) => (
         <mesh key={t.key} geometry={t.geo}>
-          <meshLambertMaterial color={t.colour} />
+          {t.ids.some((id) => lit.includes(id)) ? (
+            <meshBasicMaterial color="#ffd23f" toneMapped={false} />
+          ) : (
+            <meshLambertMaterial color={t.colour} />
+          )}
         </mesh>
       ))}
       {items.plugs.map((p) => (
-        <mesh key={p.key} position={[p.pos.x, p.pos.y, p.pos.z + p.n * (p.power ? 0.016 : 0.012)]}>
-          <boxGeometry args={p.power ? [0.022, 0.016, 0.032] : [0.0115, 0.0085, 0.024]} />
-          <meshLambertMaterial color={p.power ? '#111214' : p.colour} />
+        <mesh key={p.key} position={[p.pos.x, p.pos.y, p.pos.z + (p.n * PLUG[p.size][2]) / 2]}>
+          <boxGeometry args={PLUG[p.size]} />
+          <meshLambertMaterial color={p.size === 'power' ? '#111214' : p.colour} />
         </mesh>
       ))}
     </group>
@@ -726,6 +653,46 @@ function Fixtures({ session, rev }: { session: GameSession; rev: number }) {
         colour: big ? '#f0c419' : '#f28c28',
       });
     }
+    // The fibre light tester's two units, in a panel port or on a lead that hangs from one.
+    for (const unit of ['source', 'meter'] as const) {
+      const on = session.state.light[unit];
+      const ref = on?.kind === 'port' ? on.port : null;
+      const p = ref ? at(ref) : null;
+      if (!p) continue;
+      out.push({
+        key: `light-${unit}`,
+        pos: { ...p.position, y: p.position.y - 0.015, z: p.position.z + p.normal.z * 0.03 },
+        size: [0.04, 0.06, 0.035],
+        colour: unit === 'source' ? '#d64545' : '#3c6fd1',
+      });
+    }
+    // Transceivers: a body in the cage with a coloured latch, which shows the wavelength.
+    for (const o of Object.values(engine.state.optics ?? {})) {
+      if (o.location.kind !== 'port') continue;
+      const p = at(o.location.port);
+      const model = engine.catalogue.optics?.[o.model];
+      if (!p || !model) continue;
+      out.push({
+        key: `optic-${o.id}`,
+        pos: { ...p.position, z: p.position.z + p.normal.z * 0.002 },
+        size: [0.0125, 0.0088, 0.006],
+        colour: '#aab2bb',
+      });
+      out.push({
+        key: `latch-${o.id}`,
+        pos: { ...p.position, y: p.position.y + 0.0052, z: p.position.z + p.normal.z * 0.005 },
+        size: [0.0115, 0.0018, 0.01],
+        colour: model.colour,
+      });
+    }
+    const con = session.state.console ? at(`${session.state.console}:console`) : null;
+    if (con)
+      out.push({
+        key: 'console',
+        pos: { ...con.position, z: con.position.z + con.normal.z * 0.015 },
+        size: [0.0115, 0.0085, 0.03],
+        colour: '#7cc4ff',
+      });
     // Labels: a white flag just behind each labelled plug, and a strip on each labelled device.
     for (const c of Object.values(engine.state.cables)) {
       for (const end of ['a', 'b'] as const) {
@@ -828,11 +795,11 @@ function Trays({ site, hidden }: { site: Site; hidden: boolean }) {
 }
 
 function Cart({ session, rev }: { session: GameSession; rev: number }) {
-  const room = session.site.rooms[0];
+  const room = hallOf(session.site);
   const pos = cartPosition({
     site: session.site,
     cartAt: session.state.cart.at,
-    cartParked: room?.cart.parked ?? null,
+    cartParked: room?.cart?.parked ?? null,
   });
   const onCart = useMemo(
     () => session.cartDevices(),
@@ -886,6 +853,10 @@ export function Scene() {
   const session = useGame((s) => s.session);
   const rev = useGame((s) => s.rev);
   const level = useGame((s) => s.nav[s.nav.length - 1]?.level ?? 'site');
+  const room = useGame((s) => {
+    const top = s.nav.findLast((n) => n.level === 'room');
+    return top?.level === 'room' ? top.room : null;
+  });
   if (!session) return null;
   return (
     <>
@@ -894,7 +865,20 @@ export function Scene() {
       <directionalLight position={[4, 10, 7]} intensity={1.6} />
       <directionalLight position={[-4, 6, -7]} intensity={0.7} />
       <Campus site={session.site} hideHall={level !== 'site'} />
-      <Hall site={session.site} />
+      {session.site.rooms
+        .filter((r) => r.cart !== undefined || r.id === room)
+        .map((r) => (
+          <Room key={r.id} room={r} />
+        ))}
+      {level === 'room' && room !== null && (
+        <>
+          <Points session={session} room={room} />
+          <Plant session={session} room={room} />
+        </>
+      )}
+      {(level === 'site' || level === 'room') && (
+        <Overlays session={session} room={level === 'site' ? null : room} />
+      )}
       {/* The tray would hide the racks on the floor plan. */}
       <Trays site={session.site} hidden={level === 'site' || level === 'room'} />
       <Racks session={session} />

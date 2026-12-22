@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 240" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">Data centre spaces, from the street to the servers</title>
+  <desc id="d">Carrier cables enter the entrance room. Backbone cabling runs to the main distribution area and on to two horizontal distribution areas. Horizontal cabling runs from each of those to the equipment distribution areas with the racks. The network operations centre is separate and watches all of it.</desc>
+  <g fill="none" stroke="#2563eb" stroke-width="4"><path d="M110 110 H160 M270 95 H320 V60 H340 M270 125 H320 V160 H340"/></g>
+  <g fill="none" stroke="#f97316" stroke-width="3"><path d="M420 60 H444 M420 160 H444"/></g>
+  <path d="M0 110 H20" stroke="#334155" stroke-width="5"/>
+  <g stroke="#334155" stroke-width="1.5">
+    <rect x="20" y="75" width="90" height="70" rx="4" fill="#e2e8f0"/><rect x="160" y="70" width="110" height="80" rx="4" fill="#dbeafe"/>
+    <rect x="340" y="35" width="80" height="50" rx="4" fill="#e0f2fe"/><rect x="340" y="135" width="80" height="50" rx="4" fill="#e0f2fe"/>
+    <rect x="444" y="30" width="66" height="60" rx="4" fill="#ffedd5"/><rect x="444" y="130" width="66" height="60" rx="4" fill="#ffedd5"/>
+    <rect x="20" y="185" width="160" height="36" rx="4" fill="#dcfce7"/>
+  </g>
+  <g fill="#1e293b" text-anchor="middle">
+    <text x="65" y="106">Entrance</text><text x="65" y="122">room</text>
+    <text x="215" y="106" font-weight="600">MDA</text><text x="215" y="124">core switches</text>
+    <text x="380" y="64" font-weight="600">HDA</text><text x="380" y="164" font-weight="600">HDA</text>
+    <text x="477" y="56" font-weight="600">EDA</text><text x="477" y="73">racks</text><text x="477" y="156" font-weight="600">EDA</text><text x="477" y="173">racks</text>
+    <text x="100" y="207">NOC: people who watch it</text>
+  </g>
+  <g><path d="M210 206 H234" stroke="#2563eb" stroke-width="4"/><text x="240" y="210" fill="#334155">backbone</text><path d="M320 206 H344" stroke="#f97316" stroke-width="3"/><text x="350" y="210" fill="#334155">horizontal</text></g>
+</svg>

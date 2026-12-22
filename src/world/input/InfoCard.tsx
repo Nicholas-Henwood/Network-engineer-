@@ -8,6 +8,8 @@ import { findPortModel, splitPortRef } from '../../game/geometry';
 import { gameStore, useGame } from '../../ui/hooks';
 import { rig, useWorldUi, worldUi } from '../ui-store';
 import { buildTargetsForState } from '../targets/current';
+import { opticName } from '../../ui/labels';
+import { plantState } from '../plant';
 
 const CARD_W = 260;
 
@@ -55,6 +57,73 @@ export function InfoCard() {
     title = `${port} · ${dev?.hostname ?? device}`;
     if (pm) rows.push(t(`info.kind.${pm.kind}`));
     if (pm && pm.role !== 'decor') rows.push(t('info.portLabel', { label: pm.label }));
+    const act = (key: string, label: string, run: () => void) => {
+      actions.push({
+        key,
+        label,
+        run: () => {
+          run();
+          close();
+        },
+      });
+    };
+    const store = gameStore.getState();
+    // What is behind a fibre panel port, as printed on the panel.
+    const trunk =
+      pm?.kind === 'lc-duplex'
+        ? engine.state.permanentLinks.find((l) => l.a === ref || l.b === ref)
+        : undefined;
+    if (trunk?.fibre)
+      rows.push(
+        t('info.trunk', {
+          fibre: trunk.fibre.toUpperCase(),
+          m: trunk.lengthM,
+          port: trunk.a === ref ? trunk.b : trunk.a,
+        }),
+      );
+    if (pm?.kind === 'sfp-cage') {
+      const optic = engine.opticAt(ref);
+      rows.push(
+        optic ? t('info.optic', { name: opticName(session, optic.id) }) : t('info.noOptic'),
+      );
+      if (!optic && hand?.kind === 'optic')
+        act('fit-optic', t('info.fitOptic'), () => {
+          store.run((s) => s.fitOptic(ref), 'ok.opticFitted');
+        });
+      if (optic && !ps?.plug && (!hand || hand.kind === 'cable-end'))
+        act('remove-optic', t('info.removeOptic'), () => {
+          store.run((s) => s.removeOptic(ref), 'ok.opticRemoved');
+        });
+    }
+    if (pm?.kind === 'console' && dev) {
+      const here = session.state.console === device;
+      rows.push(t(here ? 'console.here' : 'console.free'));
+      if (session.state.belt.includes('console-cable')) {
+        if (here)
+          act('console-off', t('console.unplug'), () => {
+            store.run((s) => s.disconnectConsole(), 'ok.consoleOff');
+          });
+        else
+          act('console-on', t('console.plug', { device: dev.hostname }), () => {
+            store.run((s) => s.connectConsole(device), 'ok.consoleOn', { device: dev.hostname });
+          });
+      }
+    }
+    if (pm?.psu !== undefined && dev?.badPsus?.includes(pm.psu)) {
+      const psu = pm.psu;
+      rows.push(t('info.psuFault'));
+      if (!ps?.plug)
+        act('swap-psu', t('info.swapPsu', { n: psu }), () => {
+          store.run((s) => s.swapPsu(device, psu), 'ok.psuSwapped');
+        });
+    }
+    const light = session.lightAt(ref);
+    if (light) {
+      rows.push(t('info.lightHere', { unit: t(`fibre.${light}`) }));
+      act('collect-light', t('info.collectLight', { unit: t(`fibre.${light}`) }), () => {
+        store.run((s) => s.collectLight(light), 'ok.lightCollected');
+      });
+    }
     const unit = session.certifierAt(ref);
     if (unit) {
       const unitName = t(unit === 'main' ? 'info.unitMain' : 'info.unitRemote');
@@ -114,9 +183,22 @@ export function InfoCard() {
           },
         });
       }
-    } else {
+    } else if (!light && pm?.kind !== 'console') {
       rows.push(t('info.empty'));
-      if (!hand && pm?.role === 'passive' && session.state.belt.includes('certifier')) {
+      if (pm?.kind === 'lc-duplex' && session.state.belt.includes('light-meter')) {
+        for (const u of ['source', 'meter'] as const) {
+          if (session.state.light[u]) continue;
+          act(`place-${u}`, t('info.placeLight', { unit: t(`fibre.${u}`) }), () => {
+            store.run((s) => s.lightOnPort(u, ref), 'ok.lightPlaced');
+          });
+        }
+      }
+      if (
+        !hand &&
+        pm?.kind === 'rj45' &&
+        pm.role === 'passive' &&
+        session.state.belt.includes('certifier')
+      ) {
         for (const u of ['main', 'remote'] as const) {
           actions.push({
             key: `place-${u}`,
@@ -150,7 +232,7 @@ export function InfoCard() {
     const model = dev ? engine.catalogue.devices[dev.model] : undefined;
     title = dev?.hostname ?? id;
     if (model) rows.push(model.name);
-    if (dev && model?.kind !== 'patch-panel' && model?.kind !== 'pdu')
+    if (dev && (model?.kind === 'server' || model?.kind === 'switch'))
       rows.push(dev.powered ? t('info.powerOn') : t('info.powerOff'));
     if (dev?.location.kind === 'rack' && model) {
       const top = model.heightU > 1 ? `–U${dev.location.u + model.heightU - 1}` : '';
@@ -180,7 +262,11 @@ export function InfoCard() {
           close();
         },
       });
-    } else if (dev?.location.kind === 'rack' && !hand && model?.mounting === 'rails') {
+    } else if (
+      dev?.location.kind === 'rack' &&
+      !hand &&
+      (model?.mounting === 'rails' || model?.kind === 'blank')
+    ) {
       actions.push({
         key: 'remove',
         label: t('info.remove'),
@@ -189,6 +275,15 @@ export function InfoCard() {
           close();
         },
       });
+    }
+  }
+
+  if (target.action.type === 'plant') {
+    const id = target.action.unit;
+    const unit = session.site.plant?.find((u) => u.id === id);
+    if (unit) {
+      const state = plantState(session, unit);
+      rows.push(t(`plant.state.${state.key}`, state.params), unit.about, t('plant.electrician'));
     }
   }
 

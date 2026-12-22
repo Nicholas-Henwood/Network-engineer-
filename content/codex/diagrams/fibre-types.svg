@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 230" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">Multimode and singlemode fibre</title>
+  <desc id="d">Two cross-sections. Multimode has a wide core, an aqua jacket, short-reach 850 nanometre transceivers and reaches hundreds of metres. Singlemode has a very narrow core, a yellow jacket, long-reach 1310 nanometre transceivers and reaches kilometres. A transceiver only works with the fibre type it is made for.</desc>
+  <g text-anchor="middle" font-weight="600" fill="#1e293b"><text x="130" y="20">Multimode (OM3, OM4)</text><text x="390" y="20">Singlemode (OS2)</text></g>
+  <circle cx="130" cy="95" r="58" fill="#5eead4" stroke="#0f766e" stroke-width="2"/>
+  <circle cx="130" cy="95" r="40" fill="#e2e8f0"/><circle cx="130" cy="95" r="18" fill="#fde68a" stroke="#b45309"/>
+  <circle cx="390" cy="95" r="58" fill="#fde047" stroke="#a16207" stroke-width="2"/>
+  <circle cx="390" cy="95" r="40" fill="#e2e8f0"/><circle cx="390" cy="95" r="4" fill="#fde68a" stroke="#b45309"/>
+  <g fill="#334155" text-anchor="middle">
+    <text x="130" y="175">wide core · aqua jacket</text><text x="130" y="193">SR transceiver · 850 nm</text><text x="130" y="211">hundreds of metres</text>
+    <text x="390" y="175">narrow core · yellow jacket</text><text x="390" y="193">LR transceiver · 1310 nm</text><text x="390" y="211">kilometres</text>
+  </g>
+  <text x="260" y="100" text-anchor="middle" fill="#b91c1c" font-weight="600">≠</text>
+</svg>

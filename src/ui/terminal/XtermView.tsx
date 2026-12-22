@@ -56,6 +56,20 @@ export default function XtermView({ device }: { device: string }) {
     term.loadAddon(fit);
     term.open(el);
     fit.fit();
+    // Tab completes commands here, so Escape is the way out for keyboard players: it moves focus
+    // to this device's tab above the terminal, where Tab works again and a second Escape closes
+    // the laptop.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.key !== 'Escape') return true;
+      if (e.type === 'keydown') {
+        e.preventDefault();
+        const tab = el
+          .closest('[data-testid="terminal-panel"]')
+          ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        (tab ?? el).focus();
+      }
+      return false;
+    });
     let line: LineState = EMPTY_LINE;
 
     const prompt = () => gameStore.getState().session?.terminalPrompt(device) ?? null;
@@ -66,6 +80,12 @@ export default function XtermView({ device }: { device: string }) {
     const redraw = () => {
       const p = prompt();
       if (p === null) return;
+      const secret = gameStore.getState().session?.terminalAsksSecret(device) === true;
+      // As on real equipment, a password shows nothing at all while it is typed.
+      if (secret) {
+        term.write(`\r\x1b[K${p}`);
+        return;
+      }
       term.write(`\r\x1b[K${p}${line.buffer}`);
       const back = line.buffer.length - line.cursor;
       if (back > 0) term.write(`\x1b[${back}D`);
@@ -115,7 +135,8 @@ export default function XtermView({ device }: { device: string }) {
         redraw();
         return;
       }
-      if (data === '?' && kind === 'switch') {
+      const asking = gameStore.getState().session?.terminalAsksSecret(device) === true;
+      if (data === '?' && kind === 'switch' && !asking) {
         const text = line.buffer;
         runAndShow(`${text}?`);
         line = { ...EMPTY_LINE, buffer: text, cursor: text.length };
@@ -141,10 +162,14 @@ export default function XtermView({ device }: { device: string }) {
   }, [device, t]);
 
   return (
-    <div
-      ref={host}
-      className="min-h-0 flex-1 overflow-hidden rounded-lg bg-[#05080f] p-1"
-      data-testid="xterm"
-    />
+    <>
+      <div
+        ref={host}
+        tabIndex={-1}
+        className="min-h-0 flex-1 overflow-hidden rounded-lg bg-[#05080f] p-1 outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        data-testid="xterm"
+      />
+      <p className="text-xs text-slate-400">{t('terminal.escape')}</p>
+    </>
   );
 }

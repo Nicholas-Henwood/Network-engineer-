@@ -11,9 +11,30 @@ import {
   type Route,
 } from './physical/geometry';
 import { computePower } from './power/power';
+import { createFacility, setUtility, stepFacility } from './facility/facility';
+import {
+  createEnvironment,
+  rackAir,
+  stepEnvironment,
+  type RackAir,
+} from './environment/environment';
 import { evaluateLinks, walkChannel, type Channel } from './l1/links';
+import {
+  accessOf,
+  secretHash,
+  applyChange,
+  bootSwitches,
+  loadStartup,
+  runningConfig,
+  type ConfigChange,
+} from './l2/apply';
+import { defaultL2, defaultPort, isSwitch } from './l2/config';
+import { evaluateFabric } from './l2/fabric';
+import { trace, type Trace } from './net/trace';
 import { ageTables, runTraffic } from './l1/traffic';
 import { testLead, testLink } from './l1/certifier';
+import { cleanEnd, flipLead, inspectEnd, testLoss, testPolarity } from './l1/fibre';
+import { opticAt, opticReadings, stepOptics, type OpticReadings } from './l1/optics';
 import {
   findPath,
   ipOf,
@@ -30,12 +51,19 @@ import type {
   DeviceLocation,
   DeviceModel,
   DeviceState,
+  EndFace,
   EngineState,
+  EnvSpec,
+  FacilitySpec,
   Feed,
+  FibreEnd,
+  FibreTestRecord,
   HostIp,
   LabelTarget,
   Layout,
   LinkState,
+  OpticState,
+  PermanentLink,
   SwitchConfig,
   TestRecord,
   PlugKind,
@@ -67,6 +95,16 @@ export interface CableSpec {
   a?: PortRef | null;
   b?: PortRef | null;
   fault?: CableFault | null;
+  faces?: { a: EndFace; b: EndFace };
+  flipped?: boolean;
+}
+
+export interface OpticSpec {
+  id?: string;
+  model: string;
+  location: OpticState['location'];
+  fadedDb?: number;
+  fadeDbPerHour?: number;
 }
 
 /** Which plug fits which port. */
@@ -74,7 +112,8 @@ const FITS: Record<PortKind, PlugKind | null> = {
   rj45: 'rj45',
   'c14-inlet': 'c13',
   'c13-outlet': 'c14',
-  'sfp-cage': null,
+  'sfp-cage': 'lc',
+  'lc-duplex': 'lc',
   console: null,
   decor: null,
 };
@@ -83,6 +122,29 @@ export function macFor(deviceId: string, port: string): string {
   const h = hash32(`${deviceId}/${port}`);
   const bytes = [0x02, 0xca, (h >>> 24) & 0xff, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff];
   return bytes.map((b) => b.toString(16).padStart(2, '0')).join(':');
+}
+
+/** Settings put back to their defaults count as not set. */
+function normalised(c: SwitchConfig): SwitchConfig {
+  const l2 = c.l2 ?? defaultL2();
+  const plain = JSON.stringify(sorted(defaultPort()));
+  const ports = Object.fromEntries(
+    Object.entries(l2.ports).filter(([, p]) => JSON.stringify(sorted(p)) !== plain),
+  );
+  const access = c.access ?? { user: null, keys: false, ssh: false, consoleLogin: false };
+  return { ...c, l2: { ...l2, ports }, access };
+}
+
+/** The same value with every object's keys in order, so equal settings compare equal. */
+function sorted(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (v === null || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(o)
+      .sort()
+      .map((k) => [k, sorted(o[k])]),
+  );
 }
 
 function newPortState(adminUp: boolean): PortState {
@@ -128,7 +190,11 @@ export class Engine {
   }
 
   static restore(deps: EngineDeps, state: EngineState): Engine {
-    return new Engine(deps, JSON.parse(JSON.stringify(state)) as EngineState);
+    const st = JSON.parse(JSON.stringify(state)) as EngineState;
+    // Saves from before layer 2 was simulated: a switch keeps its settings over a power cut.
+    if (!st.fabric)
+      for (const d of Object.values(st.devices)) if (isSwitch(d)) d.startup ??= runningConfig(d);
+    return new Engine(deps, st);
   }
 
   /** Live state. Treat as read-only outside the engine. */
@@ -168,10 +234,13 @@ export class Engine {
     for (const l of this.listeners) l(events);
   }
 
-  /** Recompute derived state after a change: power first, then links (which need power). */
-  private recompute(events: EngineEvent[]): void {
+  /** Recompute derived state after a change: power, then links, then layer 2 over them. */
+  private recompute(events: EngineEvent[], boot = true): void {
+    const on = new Set(Object.values(this.st.devices).flatMap((d) => (d.powered ? [d.id] : [])));
     computePower(this.st, this.catalogue, events);
+    if (boot) bootSwitches(this.st, on);
     evaluateLinks(this.st, this.catalogue, events);
+    evaluateFabric(this.st, events);
   }
 
   /** Background work while the clock moves: traffic, counters, learning and ageing. */
@@ -182,6 +251,11 @@ export class Engine {
       const step = Math.min(1000, left);
       this.st.clockMs += step;
       left -= step;
+      // A feed that dies or comes back changes what is on, so traffic must see it at once.
+      const feeds = stepFacility(this.st, step, events);
+      const light = stepOptics(this.st, step);
+      if (feeds || light) this.recompute(events);
+      stepEnvironment(this.st, this.catalogue, this.layout, step);
       runTraffic(this.st, this.catalogue, step, events);
       ageTables(this.st);
     }
@@ -324,6 +398,8 @@ export class Engine {
         model: spec.model,
         ends: { a: null, b: null },
         fault: spec.fault ?? null,
+        ...(spec.faces ? { faces: { ...spec.faces } } : {}),
+        ...(spec.flipped ? { flipped: true } : {}),
       };
       this.st.cables[id] = cable;
       for (const end of ['a', 'b'] as const) {
@@ -344,12 +420,43 @@ export class Engine {
     ): void => {
       this.st.permanentLinks.push({ a, b, lengthM, category });
     },
+    addFibreTrunk: (link: Omit<PermanentLink, 'category'>): void => {
+      this.st.permanentLinks.push({ ...link, category: null });
+    },
+    addOptic: (spec: OpticSpec): string => {
+      if (!this.catalogue.optics?.[spec.model]) throw new Error(`Unknown optic ${spec.model}`);
+      const id = spec.id ?? this.nextId('optic-');
+      (this.st.optics ??= {})[id] = {
+        id,
+        model: spec.model,
+        location: spec.location,
+        fadedDb: spec.fadedDb ?? 0,
+        fadeDbPerHour: spec.fadeDbPerHour ?? 0,
+      };
+      return id;
+    },
     /** Put an existing device somewhere else (missions that start after an earlier one). */
     moveDevice: (id: string, location: DeviceLocation, powerButton?: boolean): void => {
       const d = this.st.devices[id];
       if (!d) throw new Error(`Unknown device ${id}`);
       d.location = location;
       if (powerButton !== undefined) d.powerButton = powerButton;
+    },
+    /** Take a cable out of the scenario altogether. */
+    removeCable: (id: string): void => {
+      const c = this.st.cables[id];
+      if (!c) throw new Error(`Unknown cable ${id}`);
+      for (const ref of [c.ends.a, c.ends.b]) {
+        const p = ref ? this.port(ref) : undefined;
+        if (p) p.plug = null;
+      }
+      delete this.st.cables[id];
+    },
+    /** Give a server its address (or take it away with null). */
+    setAddress: (id: string, ip: HostIp | null): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      d.ips = ip ? [ip] : [];
     },
     /** Put a fault on (or clear it from) an existing cable. */
     setFault: (cableId: string, fault: CableFault | null): void => {
@@ -362,9 +469,48 @@ export class Engine {
       this.st.labels[id] = { id, text, on };
       return id;
     },
+    addFacility: (spec: FacilitySpec): void => {
+      this.st.facility = createFacility(spec);
+    },
+    /** A generator that won't come up to speed, or a UPS switched to maintenance bypass. */
+    setPlantFault: (fault: { generator: string } | { bypass: Feed }): void => {
+      const f = this.st.facility;
+      if (!f) throw new Error('This site has no facility power chain');
+      if ('bypass' in fault) {
+        f.ups[fault.bypass].bypass = true;
+        return;
+      }
+      const g = f.generators.find((x) => x.id === fault.generator);
+      if (!g) throw new Error(`Unknown generator ${fault.generator}`);
+      g.faulty = true;
+    },
+    /** Add after the devices: the racks start at their settled temperatures. */
+    addEnvironment: (spec: EnvSpec): void => {
+      this.recompute([], false);
+      createEnvironment(this.st, this.catalogue, this.layout, spec);
+    },
+    /** Configure a switch, or bond a server's ports, before the scenario starts. */
+    configure: (id: string, ...changes: ConfigChange[]): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      for (const c of changes) {
+        const r = applyChange(this.st, d, c);
+        if (!r.ok) throw new Error(`Bad set-up for ${id}: ${r.reason}`);
+      }
+    },
+    addBond: (id: string, name: string, members: string[]): void => {
+      const d = this.st.devices[id];
+      if (!d) throw new Error(`Unknown device ${id}`);
+      d.bond = { name, members };
+    },
+    /** Save switches' configurations as they are now, except these. */
+    saveConfigs: (except: readonly string[] = []): void => {
+      for (const d of Object.values(this.st.devices))
+        if (isSwitch(d) && !except.includes(d.id)) d.startup = runningConfig(d);
+    },
     /** Finish set-up: compute derived state without emitting events. */
     done: (): void => {
-      this.recompute([]);
+      this.recompute([], false);
     },
   };
 
@@ -451,6 +597,19 @@ export class Engine {
     return ok(dev.powerButton);
   }
 
+  /** Swap a failed power supply for a new one. Its cord must be out first. */
+  swapPsu(deviceId: string, psu: number): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    const inlet = this.catalogue.devices[dev.model]?.ports.find((p) => p.psu === psu);
+    if (!inlet) return err('unknown-port');
+    if (!dev.badPsus?.includes(psu)) return err('psu-works');
+    if (dev.ports[inlet.name]?.plug) return err('cord-attached');
+    dev.badPsus = dev.badPsus.filter((n) => n !== psu);
+    this.commit([]);
+    return ok();
+  }
+
   /** Take a new cable from stock. */
   createCable(modelId: string): Result<string> {
     if (!this.catalogue.cables[modelId]) return err('unknown-model');
@@ -480,6 +639,7 @@ export class Engine {
     if (FITS[pm.kind] !== plugKind) {
       return err('connector-mismatch', { plug: plugKind, port: pm.kind });
     }
+    if (pm.kind === 'sfp-cage' && !opticAt(this.st, ref)) return err('no-optic', { port: ref });
     const other = end === 'a' ? cable.ends.b : cable.ends.a;
     if (other === ref) return err('same-port');
     if (other) {
@@ -554,6 +714,21 @@ export class Engine {
     return ok();
   }
 
+  /** The grid fails or comes back (scripted by missions). */
+  setUtility(up: boolean): Result {
+    if (!this.st.facility) return err('no-facility');
+    const events: EngineEvent[] = [];
+    setUtility(this.st, up, events);
+    this.commit(events);
+    return ok();
+  }
+
+  /** Load, open positions and settled temperatures of a rack, on sites with an air model. */
+  rackAir(rackId: string): RackAir | null {
+    if (!this.st.env || !this.layout.racks[rackId]) return null;
+    return rackAir(this.st, this.catalogue, this.layout, this.st.env.spec, rackId);
+  }
+
   // -------------------------------------------------------------------------
   // Certifier
   // -------------------------------------------------------------------------
@@ -568,6 +743,98 @@ export class Engine {
     const r = testLink(this.st, this.catalogue, main, remote);
     if (r.ok) this.commit([{ type: 'certifierResult', test: r.value.id, pass: r.value.pass }]);
     return r;
+  }
+
+  // -------------------------------------------------------------------------
+  // Fibre: transceivers, cleaning and testing
+  // -------------------------------------------------------------------------
+
+  optic(id: string): OpticState | undefined {
+    return this.st.optics?.[id];
+  }
+
+  /** The transceiver fitted in a cage, if any. */
+  opticAt(ref: PortRef): OpticState | undefined {
+    return opticAt(this.st, ref);
+  }
+
+  opticReadings(ref: PortRef): OpticReadings | null {
+    return opticReadings(this.st, this.catalogue, ref, this.channel(ref));
+  }
+
+  /** Take a new transceiver from stock. */
+  createOptic(modelId: string, place: string): Result<string> {
+    if (!this.catalogue.optics?.[modelId]) return err('unknown-model');
+    const id = this.setup.addOptic({ model: modelId, location: { kind: 'store', place } });
+    this.commit([]);
+    return ok(id);
+  }
+
+  /** Move a loose transceiver between storage places (cart, hand). */
+  moveOptic(opticId: string, place: string): Result {
+    const o = this.optic(opticId);
+    if (!o) return err('unknown-optic');
+    if (o.location.kind === 'port') return err('device-not-stored');
+    o.location = { kind: 'store', place };
+    this.commit([]);
+    return ok();
+  }
+
+  fitOptic(opticId: string, ref: PortRef): Result {
+    const o = this.optic(opticId);
+    if (!o) return err('unknown-optic');
+    if (o.location.kind === 'port') return err('device-not-stored');
+    const { device, port } = splitPortRef(ref);
+    const model = this.model(device);
+    const pm = model ? findPortModel(model, port) : undefined;
+    if (!pm) return err('unknown-port');
+    if (pm.kind !== 'sfp-cage') return err('not-a-cage');
+    if (this.st.devices[device]?.location.kind === 'store') return err('device-not-mounted');
+    if (this.opticAt(ref)) return err('cage-occupied', { port: ref });
+    o.location = { kind: 'port', port: ref };
+    this.commit([{ type: 'opticFitted', optic: opticId, port: ref }]);
+    return ok();
+  }
+
+  removeOptic(ref: PortRef, place: string): Result<string> {
+    const o = this.opticAt(ref);
+    if (!o) return err('no-optic', { port: ref });
+    if (this.port(ref)?.plug) return err('cables-attached');
+    o.location = { kind: 'store', place };
+    this.commit([{ type: 'opticRemoved', optic: o.id, port: ref }]);
+    return ok(o.id);
+  }
+
+  private fibreTested(r: Result<FibreTestRecord>): Result<FibreTestRecord> {
+    if (r.ok) {
+      const { id, kind, pass } = r.value;
+      this.commit([{ type: 'fibreTest', test: id, kind, pass }]);
+    }
+    return r;
+  }
+
+  inspectEnd(cableId: string, end: 'a' | 'b'): Result<FibreTestRecord> {
+    return this.fibreTested(inspectEnd(this.st, this.catalogue, cableId, end));
+  }
+
+  cleanEnd(cableId: string, end: 'a' | 'b'): Result {
+    const r = cleanEnd(this.st, this.catalogue, cableId, end);
+    if (r.ok) this.commit([]);
+    return r;
+  }
+
+  flipLead(cableId: string, end: 'a' | 'b'): Result {
+    const r = flipLead(this.st, this.catalogue, cableId, end);
+    if (r.ok) this.commit([]);
+    return r;
+  }
+
+  testLoss(a: FibreEnd, b: FibreEnd): Result<FibreTestRecord> {
+    return this.fibreTested(testLoss(this.st, this.catalogue, a, b));
+  }
+
+  testPolarity(a: FibreEnd, b: FibreEnd): Result<FibreTestRecord> {
+    return this.fibreTested(testPolarity(this.st, this.catalogue, a, b));
   }
 
   // -------------------------------------------------------------------------
@@ -613,25 +880,80 @@ export class Engine {
     return ok();
   }
 
+  /** Change a switch's VLANs, switch ports, spanning tree, address or remote access. */
+  configure(deviceId: string, change: ConfigChange): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    const r = applyChange(this.st, dev, change);
+    if (r.ok) this.commit([{ type: 'configChanged', device: deviceId }]);
+    return r;
+  }
+
+  /** Is the running configuration the one saved for start-up? */
+  configSaved(deviceId: string): boolean {
+    const dev = this.st.devices[deviceId];
+    if (!dev?.startup) return false;
+    const key = (c: SwitchConfig) => JSON.stringify(sorted(normalised(c)));
+    return key(runningConfig(dev)) === key(dev.startup);
+  }
+
   /** The configuration a switch is running now. */
   runningConfig(deviceId: string): SwitchConfig | null {
     const dev = this.st.devices[deviceId];
-    if (!dev) return null;
-    const ports: SwitchConfig['ports'] = {};
-    for (const [name, p] of Object.entries(dev.ports)) {
-      ports[name] = { adminUp: p.adminUp, description: p.description };
-    }
-    return { hostname: dev.hostname, ports };
+    return dev ? runningConfig(dev) : null;
   }
 
   /** Save the running configuration as the startup configuration. */
   saveConfig(deviceId: string): Result {
-    const cfg = this.runningConfig(deviceId);
     const dev = this.st.devices[deviceId];
-    if (!cfg || !dev) return err('unknown-device');
-    dev.startup = cfg;
+    if (!dev) return err('unknown-device');
+    dev.startup = runningConfig(dev);
     this.commit([]);
     return ok();
+  }
+
+  /** Restart a switch: it loads its startup configuration, and unsaved changes are gone. */
+  reload(deviceId: string): Result {
+    const dev = this.st.devices[deviceId];
+    if (!dev) return err('unknown-device');
+    if (!isSwitch(dev)) return err('not-a-switch');
+    if (!dev.powered) return err('device-not-powered');
+    loadStartup(dev);
+    this.commit([{ type: 'switchReloaded', device: deviceId }]);
+    return ok();
+  }
+
+  /**
+   * Can this device open an SSH session to an address? A server always runs SSH; a switch only
+   * once it has a user, keys and SSH turned on.
+   */
+  sshTo(
+    deviceId: string,
+    ip: string,
+  ): { ok: true; device: string } | { ok: false; why: 'no-route' | 'timeout' | 'refused' } {
+    const src = this.st.devices[deviceId];
+    if (!src?.powered || !routable(src, ip)) return { ok: false, why: 'no-route' };
+    const dst = ownerOf(this.st, ip);
+    if (!dst || !findPath(this.st, src, dst) || !findPath(this.st, dst, src))
+      return { ok: false, why: 'timeout' };
+    if (isSwitch(dst)) {
+      const a = accessOf(dst);
+      if (!a.ssh || !a.keys || !a.user) return { ok: false, why: 'refused' };
+    }
+    return { ok: true, device: dst.id };
+  }
+
+  /** Is this the switch's local user and their password? */
+  checkLogin(deviceId: string, user: string, secret: string): boolean {
+    const d = this.st.devices[deviceId];
+    const known = d ? accessOf(d).user : null;
+    return known?.name === user && known.secretHash === secretHash(user, secret);
+  }
+
+  /** What the packet tracer shows for a ping from a device to an address. */
+  trace(deviceId: string, toIp: string): Trace | null {
+    const src = this.st.devices[deviceId];
+    return src?.powered ? trace(this.st, src, toIp) : null;
   }
 
   /**

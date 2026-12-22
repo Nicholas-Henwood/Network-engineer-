@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 220" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">With and without an ESD strap</title>
+  <desc id="d">Left: a person without a strap touches a server and the charge jumps through the circuit. Right: a strap on the wrist is clipped to the bare metal of the rack, so there is no difference and no spark.</desc>
+  <text x="130" y="20" text-anchor="middle" fill="#b91c1c" font-weight="600">No strap: the charge jumps</text>
+  <text x="390" y="20" text-anchor="middle" fill="#15803d" font-weight="600">Strap on: nothing left to jump</text>
+  <g fill="#1e3a5f">
+    <circle cx="70" cy="70" r="14"/><rect x="54" y="88" width="32" height="60" rx="10"/><rect x="80" y="96" width="52" height="10" rx="5"/>
+    <circle cx="330" cy="70" r="14"/><rect x="314" y="88" width="32" height="60" rx="10"/><rect x="340" y="96" width="60" height="10" rx="5"/>
+  </g>
+  <g fill="#334155"><rect x="160" y="50" width="70" height="130" rx="4"/><rect x="420" y="50" width="70" height="130" rx="4"/></g>
+  <g fill="#94a3b8"><rect x="167" y="88" width="56" height="24"/><rect x="427" y="88" width="56" height="24"/></g>
+  <path d="M134 100 L144 92 L144 104 L158 96" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M388 106 C388 170 400 170 418 168" fill="none" stroke="#f59e0b" stroke-width="3"/>
+  <circle cx="388" cy="102" r="7" fill="none" stroke="#f59e0b" stroke-width="3"/>
+  <circle cx="421" cy="168" r="5" fill="#f59e0b"/>
+  <g fill="#334155" text-anchor="middle"><text x="70" y="172">charged</text><text x="330" y="172">same level</text><text x="455" y="204">clip on bare metal</text><text x="195" y="204">hidden damage</text></g>
+</svg>

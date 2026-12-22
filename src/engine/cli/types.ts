@@ -6,7 +6,16 @@
 import type { Engine } from '../engine';
 
 export type CliKind = 'switch' | 'linux';
-export type SwitchMode = 'user' | 'exec' | 'config' | 'config-if';
+export type SwitchMode = 'user' | 'exec' | 'config' | 'config-if' | 'config-vlan' | 'config-line';
+
+/** A question the shell is waiting on; the next line is the answer, not a command. */
+export type CliAsk =
+  /** Password for `ssh user@address`. */
+  | { kind: 'ssh'; device: string; user: string; ip: string; tries: number }
+  /** User name, then password, at a switch's console. */
+  | { kind: 'login'; user: string | null; tries: number }
+  /** Restart, and lose what isn't saved? */
+  | { kind: 'reload' };
 
 export interface CliSession {
   device: string;
@@ -14,6 +23,13 @@ export interface CliSession {
   mode: SwitchMode;
   /** Interface being configured in config-if mode. */
   iface: string | null;
+  /** VLAN being configured in config-vlan mode. */
+  vlan?: number;
+  ask?: CliAsk;
+  /** The address this session reached its device on, when it was opened with `ssh`. */
+  ssh?: string;
+  /** The session `ssh` was typed in, to go back to. */
+  parent?: CliSession;
   /** True once `exit` has closed the session. */
   closed: boolean;
 }
@@ -54,4 +70,8 @@ export interface RunOutcome extends CliResult {
    * `show interfaces Ethernet1/1`), for the evidence log and mission checks. Null when nothing ran.
    */
   command: string | null;
+  /** The device the line ran on: not the terminal's own device inside `ssh`. */
+  device: string;
+  /** The line as it may be shown and stored: passwords are masked. */
+  shown: string;
 }

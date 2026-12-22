@@ -206,6 +206,13 @@ export async function tapTarget(page: Page, info: TestInfo, id: string): Promise
     const vp = await hook(page, 'vp');
     const c = visibleCentre(t, vp);
     if (!t.onScreen || !(await uncovered(page, c.x, c.y))) {
+      // A player reads the mentor's line and closes it before reaching past it.
+      const mentor = page.getByTestId('mentor-ok');
+      if (await mentor.isVisible().catch(() => false)) {
+        await tapControl(page, info, 'mentor-ok');
+        await mentor.waitFor({ state: 'hidden' });
+        continue;
+      }
       await panIntoView(page, info, t);
       continue;
     }
@@ -217,9 +224,26 @@ export async function tapTarget(page: Page, info: TestInfo, id: string): Promise
 }
 
 /** Tap a DOM control (HUD button) the way the device would. */
+/** Whether the mentor's card is on top of the middle of a control. */
+async function coveredByMentor(page: Page, testId: string): Promise<boolean> {
+  return page.evaluate((id) => {
+    const mentor = document.querySelector('[data-testid="mentor"]');
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    if (!mentor || !el || mentor.contains(el)) return false;
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return top !== null && mentor.contains(top);
+  }, testId);
+}
+
 export async function tapControl(page: Page, info: TestInfo, testId: string): Promise<void> {
   const el = page.getByTestId(testId);
   await expect(el).toBeVisible();
+  if (testId !== 'mentor-ok' && (await coveredByMentor(page, testId))) {
+    // A player closes the mentor's line before reaching the control under it.
+    await tapControl(page, info, 'mentor-ok');
+    await page.getByTestId('mentor').waitFor({ state: 'hidden' });
+  }
   if (isTouch(info)) await el.tap();
   else await el.click();
 }

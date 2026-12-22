@@ -9,6 +9,8 @@ import { useWorldUi, worldUi } from '../../world/ui-store';
 import { Tablet } from './Tablet';
 import { Certifier } from './Certifier';
 import { LabelMaker } from './LabelMaker';
+import { Cleaner, LightMeter, Scope } from './FibreTools';
+import { ConsoleCable, EsdStrap } from './SmallTools';
 import { Terminal } from '../terminal/Terminal';
 
 const ICON: Record<ToolId, string> = {
@@ -16,6 +18,11 @@ const ICON: Record<ToolId, string> = {
   laptop: '⌨',
   certifier: '⇆',
   'label-maker': '✎',
+  'esd-strap': '⏚',
+  scope: '◉',
+  cleaner: '✦',
+  'light-meter': '☀',
+  'console-cable': '⎓',
 };
 
 function toggleTool(tool: ToolId): void {
@@ -28,12 +35,16 @@ export function ToolButtons() {
   const belt = useGame((s) => s.session?.state.belt ?? []);
   const open = useWorldUi((s) => s.tool);
   return (
-    <div className="flex items-center gap-1" role="toolbar" aria-label={t('hud.tools')}>
+    <div
+      className="tool-strip flex min-w-0 items-center gap-1 overflow-x-auto max-[519px]:flex-1 max-[519px]:basis-0"
+      role="toolbar"
+      aria-label={t('hud.tools')}
+    >
       {belt.map((tool) => (
         <button
           key={tool}
           type="button"
-          className={`btn btn-icon ${open === tool ? 'btn-primary' : ''}`}
+          className={`btn btn-icon shrink-0 max-[519px]:first:ml-auto ${open === tool ? 'btn-primary' : ''}`}
           aria-label={t(`hud.tool.${tool}`)}
           aria-pressed={open === tool}
           title={t(`hud.tool.${tool}`)}
@@ -55,6 +66,8 @@ export function ToolPanel() {
   const env = useDeviceEnv();
   if (!tool) return null;
   const portrait = env.height > env.width;
+  // A phone on its side has little height: the laptop takes the whole screen there.
+  const short = !portrait && env.height < 560;
   const close = () => {
     worldUi.setState({ tool: null });
   };
@@ -65,12 +78,14 @@ export function ToolPanel() {
       data-testid={`panel-${tool}`}
       className={`panel pointer-events-auto absolute z-40 flex flex-col ${
         portrait
-          ? 'inset-x-0 bottom-0 h-[62vh] rounded-b-none'
-          : `bottom-[3.75rem] right-2 top-[3.5rem] ${
-              tool === 'laptop'
-                ? 'w-[min(44rem,calc(100%-5rem))]'
-                : 'w-[min(26rem,calc(100%-5rem))]'
-            }`
+          ? `inset-x-0 bottom-0 rounded-b-none ${tool === 'laptop' ? 'top-[4rem]' : 'h-[62vh]'}`
+          : short && tool === 'laptop'
+            ? 'inset-2'
+            : `bottom-[3.75rem] right-2 top-[3.5rem] ${
+                tool === 'laptop'
+                  ? 'w-[min(44rem,calc(100%-5rem))]'
+                  : 'w-[min(26rem,calc(100%-5rem))]'
+              }`
       }`}
       style={portrait ? { paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' } : undefined}
       onPointerDown={(e) => {
@@ -88,6 +103,11 @@ export function ToolPanel() {
         {tool === 'laptop' && <Terminal />}
         {tool === 'certifier' && <Certifier />}
         {tool === 'label-maker' && <LabelMaker />}
+        {tool === 'esd-strap' && <EsdStrap />}
+        {tool === 'scope' && <Scope />}
+        {tool === 'cleaner' && <Cleaner />}
+        {tool === 'light-meter' && <LightMeter />}
+        {tool === 'console-cable' && <ConsoleCable />}
       </div>
     </section>
   );

@@ -176,8 +176,27 @@ const tPdu: DeviceModel = {
   })),
 };
 
+const blank = (heightU: number): DeviceModel => ({
+  id: `t-blank-${heightU}u`,
+  name: `Blanking panel ${heightU}U`,
+  kind: 'blank',
+  heightU,
+  widthMm: 440,
+  depthMm: 20,
+  mounting: 'ears',
+  colour: '#333',
+  ports: [],
+});
+
 export const testCatalogue: Catalogue = {
-  devices: { 't-switch': tSwitch, 't-server': tServer, 't-panel': tPanel, 't-pdu': tPdu },
+  devices: {
+    't-switch': tSwitch,
+    't-server': tServer,
+    't-panel': tPanel,
+    't-pdu': tPdu,
+    't-blank-1u': blank(1),
+    't-blank-10u': blank(10),
+  },
   cables: {
     'cat6a-1m': {
       id: 'cat6a-1m',

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 260" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">The OSI and TCP/IP models side by side</title>
+  <desc id="d">The seven OSI layers, from physical at the bottom to application at the top, next to the four TCP/IP layers: link covers OSI layers 1 and 2, internet layer 3, transport layer 4, and application layers 5 to 7. On the right, what each wraps: data in a segment, in a packet, in a frame.</desc>
+  <g font-weight="600" fill="#0f172a"><text x="20" y="18">OSI</text><text x="200" y="18">TCP/IP</text><text x="350" y="18">What travels</text></g>
+  <g stroke="#334155">
+    <rect x="20" y="26" width="160" height="28" fill="#fde68a"/><rect x="20" y="56" width="160" height="28" fill="#fde68a"/><rect x="20" y="86" width="160" height="28" fill="#fde68a"/>
+    <rect x="20" y="116" width="160" height="28" fill="#bbf7d0"/><rect x="20" y="146" width="160" height="28" fill="#bfdbfe"/>
+    <rect x="20" y="176" width="160" height="28" fill="#e9d5ff"/><rect x="20" y="206" width="160" height="28" fill="#e9d5ff"/>
+    <rect x="200" y="26" width="130" height="88" fill="#fde68a"/><rect x="200" y="116" width="130" height="28" fill="#bbf7d0"/>
+    <rect x="200" y="146" width="130" height="28" fill="#bfdbfe"/><rect x="200" y="176" width="130" height="58" fill="#e9d5ff"/>
+  </g>
+  <g fill="#0f172a">
+    <text x="30" y="45">7 Application</text><text x="30" y="75">6 Presentation</text><text x="30" y="105">5 Session</text>
+    <text x="30" y="135">4 Transport</text><text x="30" y="165">3 Network</text><text x="30" y="195">2 Data link</text><text x="30" y="225">1 Physical</text>
+    <text x="210" y="75">Application</text><text x="210" y="135">Transport</text><text x="210" y="165">Internet</text><text x="210" y="210">Link</text>
+  </g>
+  <g fill="#334155" font-size="11">
+    <text x="350" y="75">data (web page, file)</text><text x="350" y="135">segment: TCP/UDP, ports</text>
+    <text x="350" y="165">packet: IP addresses</text><text x="350" y="195">frame: MACs, error check</text><text x="350" y="225">bits: signal, light</text>
+  </g>
+  <path d="M500 40 V225" stroke="#334155" stroke-width="2" marker-end="url(#m)"/>
+  <defs><marker id="m" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker></defs>
+  <text x="260" y="252" fill="#334155" font-size="11" text-anchor="middle">sending: each layer wraps what the one above gave it</text>
+</svg>

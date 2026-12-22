@@ -7,58 +7,16 @@ import { describe, expect, it } from 'vitest';
 import { content } from '../../content';
 import { MISSIONS, missionContext, startMission } from './missions';
 import type { GameSession } from './session';
-
-const ROOM = { kind: 'room', room: 'hall-a' } as const;
-const rack = (id: string) => ({ kind: 'rack', rack: id }) as const;
-
-function begin(id: string, attemptSeed = 1): GameSession {
-  const s = startMission(id, { now: () => 1_700_000_000_000 }, attemptSeed);
-  if (!s) throw new Error(`no mission ${id}`);
-  expect(s.advancePhase().ok).toBe(true); // briefing → learn
-  expect(s.advancePhase().ok).toBe(true); // learn → do
-  return s;
-}
-
-/** Fail the test with the action's reason if it didn't work. */
-function must<T>(r: { ok: true; value: T } | { ok: false; reason: string }, what = ''): T {
-  if (!r.ok) throw new Error(`${what} failed: ${r.reason}`);
-  return r.value;
-}
-
-function failing(s: GameSession): Record<string, string> {
-  const r = must(s.verify(), 'verify');
-  return Object.fromEntries(r.results.filter((x) => !x.pass).map((x) => [x.id, x.why ?? '']));
-}
-
-/** Answer the quiz correctly and finish. */
-function finishWell(s: GameSession) {
-  must(s.startQuiz(), 'startQuiz');
-  const ctx = s.mission;
-  for (const id of s.run?.quiz.items ?? []) {
-    const item = ctx?.quiz.find((q) => q.id === id);
-    if (!item) throw new Error(id);
-    expect(must(s.answerQuiz(id, item.answer)).correct).toBe(true);
-  }
-  return must(s.finishMission(), 'finish');
-}
-
-function labelCable(s: GameSession, cable: string, text: string) {
-  for (const end of ['a', 'b'] as const) {
-    must(s.printLabel(text), 'print');
-    must(
-      s.applyLabel(s.state.labels.length - 1, { kind: 'cable-end', cable, end }),
-      `label ${end}`,
-    );
-  }
-}
-
-function takeStock(s: GameSession, model: string): string {
-  must(s.moveTo(ROOM), 'to room');
-  must(s.pickUp({ kind: 'stock', model }), `take ${model}`);
-  const h = s.hand;
-  if (h?.kind !== 'lead') throw new Error('expected a lead');
-  return h.cable;
-}
+import {
+  begin,
+  failing,
+  finishWell,
+  HALL,
+  labelCable,
+  must,
+  rack,
+  takeStock,
+} from './testing/play';
 
 // ---------------------------------------------------------------------------
 // 1.1 Rack and stack
@@ -66,7 +24,7 @@ function takeStock(s: GameSession, model: string): string {
 
 function rackAndStack(s: GameSession, opts: { sameFeed?: boolean; cord?: string } = {}) {
   const cord = opts.cord ?? 'power-1m';
-  must(s.moveTo(ROOM), 'room');
+  must(s.moveTo(HALL), 'room');
   must(s.moveCart('A02'), 'cart');
   must(s.moveTo(rack('A02')), 'rack');
   must(s.pickUp({ kind: 'rails', kit: 'kx-rails-2u' }), 'rails');
@@ -96,7 +54,7 @@ describe('Mission 1.1: Rack and stack', () => {
 
   it('fails the airflow check when the server faces the hot aisle', () => {
     const s = begin('1.1');
-    must(s.moveTo(ROOM));
+    must(s.moveTo(HALL));
     must(s.moveCart('A02'));
     must(s.moveTo(rack('A02')));
     must(s.pickUp({ kind: 'rails', kit: 'kx-rails-2u' }));
@@ -354,7 +312,9 @@ describe('Mission 1.3: It’s up, but it’s slow', () => {
 
 describe('mission content', () => {
   it('loads every mission with its quiz items and site', () => {
-    expect(MISSIONS.map((m) => m.id)).toEqual(['1.1', '1.2', '1.3']);
+    const ids = MISSIONS.map((m) => m.id);
+    expect(ids).toEqual([...ids].sort());
+    expect(ids[0]).toBe('0.1');
     for (const m of MISSIONS) {
       const ctx = missionContext(m.id);
       expect(ctx?.quiz.length).toBe(m.quiz.length);

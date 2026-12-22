@@ -5,7 +5,21 @@
  */
 import type { CliContext, CliLine, CliResult, Completion } from './types';
 
-export type ArgKind = 'iface' | 'ip' | 'word' | 'text' | 'count';
+export type ArgKind =
+  | 'iface'
+  | 'ip'
+  | 'word'
+  | 'text'
+  | 'count'
+  /** A VLAN number, a VLAN list such as `10,20-22`, and an address with its prefix. */
+  | 'vlan'
+  | 'vlans'
+  | 'cidr'
+  | 'mask'
+  /** `user@address`. */
+  | 'login'
+  /** Never shown, logged or suggested. */
+  | 'secret';
 
 export interface CommandNode {
   /** Keyword, or the name of an argument such as `<ip>`. */
@@ -27,6 +41,8 @@ export interface ArgSupport {
   /** Values to offer for an argument that start like `partial` (completion and chips). */
   suggest(kind: ArgKind, partial: string): string[];
 }
+
+export const MASK = '********';
 
 interface Token {
   text: string;
@@ -65,6 +81,16 @@ function keywordMatches(nodes: readonly CommandNode[], token: string): CommandNo
   return words.filter((n) => !n.exact && n.word.toLowerCase().startsWith(lower));
 }
 
+/** The argument at this level that takes the token, or the first one if none does. */
+function argFor(
+  nodes: readonly CommandNode[],
+  token: string,
+  support: ArgSupport,
+): CommandNode | undefined {
+  const args = nodes.filter((n) => n.arg !== undefined);
+  return args.find((n) => n.arg && support.accept(n.arg, token) !== null) ?? args[0];
+}
+
 function helpLines(nodes: readonly CommandNode[], prefix = ''): CliLine[] {
   const lower = prefix.toLowerCase();
   return nodes
@@ -75,7 +101,12 @@ function helpLines(nodes: readonly CommandNode[], prefix = ''): CliLine[] {
 export type Parsed =
   | { kind: 'empty' }
   /** `path` is the command in full: keywords spelled out, argument values in canonical form. */
-  | { kind: 'run'; node: CommandNode; args: Record<string, string>; path: string[] }
+  | {
+      kind: 'run';
+      node: CommandNode;
+      args: Record<string, string>;
+      path: string[];
+    }
   | { kind: 'help'; lines: CliLine[] }
   | { kind: 'ambiguous' }
   /** `index` is the token's position in the line, `col` its first character. */
@@ -106,7 +137,7 @@ export function parse(roots: readonly CommandNode[], input: string, support: Arg
     if (kws.length > 1) return { kind: 'ambiguous' };
     let next: CommandNode | undefined = kws[0];
     if (!next) {
-      const argNode = level.find((n) => n.arg !== undefined);
+      const argNode = argFor(level, tok.text, support);
       if (argNode?.arg === 'text') {
         args[argNode.word] = body.slice(tok.col).trim();
         path.push(args[argNode.word] ?? '');
@@ -120,7 +151,7 @@ export function parse(roots: readonly CommandNode[], input: string, support: Arg
       args[argNode.word] = value;
       next = argNode;
     }
-    path.push(next.arg ? (args[next.word] ?? '') : next.word);
+    path.push(next.arg === 'secret' ? MASK : next.arg ? (args[next.word] ?? '') : next.word);
     node = next;
     level = next.children ?? [];
   }
@@ -153,7 +184,7 @@ export function completeTree(
     const kws = keywordMatches(level, tok.text);
     let next: CommandNode | undefined = kws.length === 1 ? kws[0] : undefined;
     if (!next) {
-      const argNode = level.find((n) => n.arg !== undefined);
+      const argNode = argFor(level, tok.text, support);
       if (argNode?.arg && argNode.arg !== 'text' && support.accept(argNode.arg, tok.text) !== null)
         next = argNode;
     }

@@ -6,7 +6,7 @@
  * minimum size (44 px for touch, 24 px for a mouse). Until then, tapping it zooms in.
  * Keyboard and screen-reader users can reach every target at any zoom.
  */
-import type { Site } from '../../../content/schema';
+import type { Point, Site } from '../../../content/schema';
 import type {
   DeviceModel,
   DeviceState,
@@ -31,7 +31,9 @@ export type TargetAction =
   | { type: 'device'; device: string }
   | { type: 'port'; port: PortRef }
   | { type: 'button'; device: string }
-  | { type: 'slot'; rack: string; u: number };
+  | { type: 'slot'; rack: string; u: number }
+  | { type: 'point'; point: string }
+  | { type: 'plant'; unit: string };
 
 export interface Label {
   key: string;
@@ -46,6 +48,10 @@ export interface Target {
   /** Size in metres along the view's right and up directions. */
   w: number;
   h: number;
+  /** Text drawn on the target at a fixed, readable size, whatever the zoom. */
+  name?: string;
+  /** Never smaller on the screen than the minimum size: for the few places a mission needs. */
+  grow?: boolean;
   /** Higher layers win where targets overlap (a port over its device). */
   layer: number;
   disabled?: boolean;
@@ -57,6 +63,9 @@ export interface TargetContext {
   hand: Held | null;
   cartAt: string | null;
   cartParked: { x: number; z: number } | null;
+  /** The mission's points, and which are answered rightly. */
+  points?: readonly Point[];
+  pointsDone?: ReadonlySet<string>;
 }
 
 const LAYER = { area: 0, rack: 1, slot: 1, device: 2, port: 3, button: 3 } as const;
@@ -80,9 +89,9 @@ function devicesInRack(engine: Engine, rack: string): DeviceState[] {
   );
 }
 
-/** Ports worth targeting: everything but decorative cages and the console port (Act 3). */
+/** Ports worth targeting: everything that takes a plug, console ports included. */
 export function interactivePort(p: PortModel): boolean {
-  return p.role !== 'decor';
+  return p.role !== 'decor' || p.kind === 'console';
 }
 
 export function cartPosition(ctx: Pick<TargetContext, 'site' | 'cartAt' | 'cartParked'>): {
@@ -249,25 +258,62 @@ export function buildTargets(level: NavLevel, ctx: TargetContext): Target[] {
           });
         }
       }
-      const cart = cartPosition(ctx);
-      out.push({
-        id: 'cart',
-        action: { type: 'cart' },
-        label: { key: 'target.cart' },
-        center: { x: cart.x, y: 1, z: cart.z },
-        w: 1.4,
-        h: 1.4,
-        layer: LAYER.rack,
+      if (room.cart) {
+        const cart = cartPosition(ctx);
+        out.push({
+          id: 'cart',
+          action: { type: 'cart' },
+          label: { key: 'target.cart' },
+          center: { x: cart.x, y: 1, z: cart.z },
+          w: 1.4,
+          h: 1.4,
+          layer: LAYER.rack,
+        });
+      }
+      if (room.shelf) {
+        out.push({
+          id: 'shelf',
+          action: { type: 'shelf' },
+          label: { key: 'target.shelf' },
+          center: { x: room.shelf.x, y: 2, z: room.shelf.z },
+          w: 2.4,
+          h: 1.4,
+          layer: LAYER.rack,
+        });
+      }
+      (ctx.points ?? []).forEach((p, i) => {
+        if (p.room !== room.id) return;
+        const done = ctx.pointsDone?.has(p.id) ?? false;
+        out.push({
+          id: `point:${p.id}`,
+          action: { type: 'point', point: p.id },
+          label: done
+            ? { key: 'target.pointDone', params: { name: p.name } }
+            : p.hidden
+              ? { key: 'target.pointHidden', params: { n: i + 1 } }
+              : { key: 'target.point', params: { name: p.name } },
+          center: { x: p.x, y: p.h ?? 0, z: p.z },
+          w: p.w,
+          h: p.d,
+          layer: LAYER.device,
+          name: done ? `✓ ${p.name}` : p.hidden ? '?' : p.name,
+          grow: true,
+        });
       });
-      out.push({
-        id: 'shelf',
-        action: { type: 'shelf' },
-        label: { key: 'target.shelf' },
-        center: { x: room.shelf.x, y: 2, z: room.shelf.z },
-        w: 2.4,
-        h: 1.4,
-        layer: LAYER.rack,
-      });
+      for (const u of site.plant ?? []) {
+        if (u.room !== room.id) continue;
+        out.push({
+          id: `plant:${u.id}`,
+          action: { type: 'plant', unit: u.id },
+          label: { key: 'target.plant', params: { name: u.name } },
+          center: { x: u.x, y: u.h, z: u.z },
+          w: u.w,
+          h: u.d,
+          layer: LAYER.rack,
+          name: u.name,
+          grow: true,
+        });
+      }
       return out;
     }
     case 'row': {

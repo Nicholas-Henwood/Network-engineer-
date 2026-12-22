@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../../i18n';
-import { crumbLabel, heldName } from '../labels';
+import { crumbLabel, heldName, opticName } from '../labels';
 import { sideOf } from '../../game/nav';
 import type { ActionResult, GameSession } from '../../game/session';
 import { rig, useWorldUi, worldUi } from '../../world/ui-store';
@@ -12,6 +12,7 @@ import { goBack, goBackTo, exitGame } from '../history';
 import { gameStore, useGame, useMode } from '../hooks';
 import { frameStats } from '../../world/frame-stats';
 import { ToolButtons, ToolPanel } from '../tools/ToolPanel';
+import { Mentor, OverlayButton, OverlayLegend, PointPanel } from './Floor';
 
 function TopBar() {
   const t = useT();
@@ -29,9 +30,8 @@ function TopBar() {
       >
         <span aria-hidden="true">←</span>
       </button>
-      {/* On narrow screens the tools take the first row and the current level gets a row of its
-          own below, so it always shows in full. */}
-      <div className="hidden flex-1 max-[519px]:block" aria-hidden="true" />
+      {/* On narrow screens the tools take the rest of the first row (scrolling sideways when
+          there are many) and the current level gets a row of its own below, in full. */}
       {/* The current level always shows in full; the levels above shorten when space is short. */}
       <nav
         aria-label={t('hud.breadcrumbs')}
@@ -186,6 +186,7 @@ function ViewControls() {
           <span aria-hidden="true">⇄</span>
         </button>
       )}
+      <OverlayButton />
       <button
         type="button"
         className="btn btn-icon"
@@ -269,6 +270,13 @@ function CartItems({
       take: taker((s) => s.pickUp({ kind: 'lead', cable }), onTaken),
     });
   }
+  for (const optic of session.cartOptics()) {
+    items.push({
+      key: `o:${optic}`,
+      label: opticName(session, optic),
+      take: taker((s) => s.pickUp({ kind: 'optic', optic }), onTaken),
+    });
+  }
   return (
     <div className="space-y-2">
       {items.length === 0 && <p className="text-sm text-slate-400">{t('hud.nothingOnCart')}</p>}
@@ -308,10 +316,11 @@ function StockList({
       </h3>
       <div className={compact ? 'flex flex-wrap gap-1' : 'grid grid-cols-2 gap-1'}>
         {session.site.stock.map((model) => {
-          const m = session.engine.catalogue.cables[model];
-          const short = m
-            ? m.name.replace('patch lead, ', '').replace('Power cord ', 'Power ')
-            : model;
+          const { cables, optics } = session.engine.catalogue;
+          const short = (cables[model]?.name ?? optics?.[model]?.name ?? model)
+            .replace('patch lead, ', '')
+            .replace('fibre lead, ', '')
+            .replace('Power cord ', 'Power ');
           return (
             <button
               key={model}
@@ -336,6 +345,9 @@ function HandAndCart() {
   const level = useGame((s) => s.nav[s.nav.length - 1]);
   const mode = useMode();
   const [open, setOpen] = useState(mode === 'computer');
+  // An info card is drawn under the HUD, so the tray steps aside while one is open by a tap or long-press.
+  // One that opened under a resting mouse or the keyboard focus closes when they move on.
+  const pinnedCard = useWorldUi((s) => s.info !== null && !s.info.hover && !s.info.keyboard);
   if (!session || !level) return null;
   const hand = session.hand;
   const atRack = level.level === 'rack' ? level.rack : null;
@@ -346,7 +358,7 @@ function HandAndCart() {
       className="pointer-events-none absolute bottom-2 right-2 z-30 flex max-w-[min(22rem,calc(100%-4.5rem))] flex-col items-end gap-2"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      {atRack && open && (
+      {atRack && open && !pinnedCard && (
         <div
           className="panel pointer-events-auto max-h-[min(60vh,22rem)] w-72 max-w-full overflow-y-auto"
           data-testid="cart-tray"
@@ -407,15 +419,19 @@ function HandAndCart() {
               {t('hud.putBack')}
             </button>
           )}
-          {hand?.kind === 'lead' && (
+          {(hand?.kind === 'lead' || hand?.kind === 'optic') && (
             <button
               type="button"
               className="btn text-xs"
               data-testid="bin-lead"
               title={t('bin.label')}
-              onClick={() => gameStore.getState().run((s) => s.discard(), 'ok.discarded')}
+              onClick={() =>
+                gameStore
+                  .getState()
+                  .run((s) => s.discard(), hand.kind === 'lead' ? 'ok.discarded' : 'ok.opticBinned')
+              }
             >
-              {t('bin.throw')}
+              {t(hand.kind === 'lead' ? 'bin.throw' : 'bin.throwOptic')}
             </button>
           )}
         </div>
@@ -595,8 +611,11 @@ export function Hud() {
       <TopBar />
       <ViewControls />
       <HandAndCart />
+      <OverlayLegend />
+      <Mentor />
       <ToolPanel />
       <FloorPanels />
+      <PointPanel />
       <MountPrompt />
       <Toast />
     </div>

@@ -78,7 +78,7 @@ export function submit(device: string, line: string, t: Translate): RunOutcome |
   const r = gameStore.getState().run((s) => s.runCommand(device, line));
   if (!r.ok) return null;
   if (r.value.clear) clearLog(device);
-  else append(device, [{ kind: 'in', text: `${prompt}${line}` }]);
+  else append(device, [{ kind: 'in', text: `${prompt}${r.value.shown}` }]);
   append(device, formatLines(r.value.lines, t));
   if (r.value.session.closed) append(device, [{ kind: 'note', text: t('terminal.closed') }]);
   return r.value;

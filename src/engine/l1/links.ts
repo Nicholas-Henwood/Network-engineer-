@@ -7,9 +7,11 @@
  * - the channel is complete and within the channel length limit;
  * - there is a speed both ends and the cable category support at that length.
  * It runs at the highest such speed. A fault on any cable raises the frame error rate.
+ * Fibre ports (transceiver cages) follow the light instead: see optics.ts.
  */
 import type { EngineEvent } from '../core/events';
 import { findPortModel, splitPortRef } from '../physical/geometry';
+import { opticalLink } from './optics';
 import type {
   CableCategory,
   CableFault,
@@ -73,7 +75,7 @@ export function portModelOf(
 export function portClass(st: EngineState, catalogue: Catalogue, ref: PortRef): PortClass {
   const pm = portModelOf(st, catalogue, ref);
   if (!pm) return 'none';
-  if (pm.kind !== 'rj45')
+  if (pm.kind !== 'rj45' && pm.kind !== 'sfp-cage' && pm.kind !== 'lc-duplex')
     return pm.role === 'power-in' || pm.role === 'power-out' ? 'power' : 'none';
   if (pm.role === 'network' || pm.role === 'mgmt') return 'active';
   if (pm.role === 'passive') return 'passive';
@@ -161,7 +163,7 @@ export function walkChannel(st: EngineState, catalogue: Catalogue, from: PortRef
     ch.links.push(pl.link);
     ch.path.push(`pl:${pl.link.a}|${pl.link.b}`);
     ch.lengthM += pl.link.lengthM;
-    ch.category = lowerCategory(ch.category, pl.link.category);
+    if (pl.link.category) ch.category = lowerCategory(ch.category, pl.link.category);
     cur = pl.other;
   }
   return ch;
@@ -222,9 +224,14 @@ export function evaluateLinks(st: EngineState, catalogue: Catalogue, events: Eng
       const port = d.ports[pm.name];
       let reason: LinkState['reason'] = null;
       let speed: Speed | null = null;
+      let errorRate = faultErrorRate(ch.faults);
       if (!d.powered || !peerDev?.powered) reason = 'unpowered';
       else if (!port?.adminUp || !peerPort?.adminUp) reason = 'admin-down';
-      else if (ch.lengthM > CHANNEL_MAX_M) reason = 'too-long';
+      else if (pm.kind === 'sfp-cage') {
+        const o = opticalLink(st, catalogue, ch);
+        if (o.up) ({ speed, errorRate } = o);
+        else reason = o.reason;
+      } else if (ch.lengthM > CHANNEL_MAX_M) reason = 'too-long';
       else {
         speed = negotiate(
           speedsOf(pm),
@@ -244,7 +251,7 @@ export function evaluateLinks(st: EngineState, catalogue: Catalogue, events: Eng
         speed: up ? speed : null,
         lengthM: Math.round(ch.lengthM * 10) / 10,
         category: ch.category,
-        errorRate: up ? faultErrorRate(ch.faults) : 0,
+        errorRate: up ? errorRate : 0,
         reason,
         path: ch.path,
         since: wasUp === up && old ? old.since : st.clockMs,
@@ -276,11 +283,4 @@ export function evaluateLinks(st: EngineState, catalogue: Catalogue, events: Eng
     }
   }
   st.links = next;
-
-  // A switch forgets the addresses it learned on a port whose link went down.
-  for (const d of Object.values(st.devices)) {
-    for (const [mac, entry] of Object.entries(d.macTable)) {
-      if (!next[`${d.id}:${entry.port}`]?.up) delete d.macTable[mac];
-    }
-  }
 }

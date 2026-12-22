@@ -11,6 +11,8 @@ What a run does:
 5. Patches one lead: brings the cart, takes a 1 m Cat6A lead and plugs both ends.
 6. Plays on until 20 s have passed, then reads JS heap and three.js's geometry and texture counts.
 7. Leaves the game idle for 10 s and counts the frames drawn.
+8. Goes up to the hall and switches the floor-plan overlays: heat map, security zones, off.
+9. Turns the heat map back on and counts the frames drawn in 10 s idle.
 
 ## What each number means
 
@@ -23,6 +25,30 @@ What a run does:
 - **Heap.** `performance.memory.usedJSHeapSize` (Chrome only).
 - **Geometries, textures, draw calls.** From `renderer.info`, read in the last frame drawn.
 - **Idle frames per 10 s.** Frames drawn with no input. The game clock ticks once a second and must not cause a redraw.
+
+## Results: 22 December 2026, branch `phase-2`
+
+Same PC and set-ups as the Phase 1 run below. Another program was running at the same time (about 5 of 22 cores and most of the free memory), which slows every number down. To separate that from Phase 2's own cost, `main` (the Phase 1 build) was measured in between two Phase 2 runs, under the same load.
+
+| | Phase 2, run 1 | `main` | Phase 2, run 2 |
+|---|---|---|---|
+| Desktop level changes: frame work median / p95 | 6.4 / 22.1 ms | 3.2 / 8.0 ms | 4.3 / 12.9 ms |
+| Desktop patching: frame work median / p95 | 5.5 / 11.7 ms | 3.1 / 9.4 ms | 3.8 / 27.7 ms |
+| Phone level changes: frame work median / p95 | 15.9 / 73.6 ms | 26.7 / 94.4 ms | 15.3 / 49.1 ms |
+| Phone patching: frame work median / p95 | 42.4 / 147.9 ms | 25.7 / 37.5 ms | 9.3 / 54.0 ms |
+| Overlay switch, desktop: frame work median (3 frames) | 10.3 ms | — | 33.0 ms |
+| Overlay switch, phone: frame work median (3 frames) | 88.6 ms | — | 66.0 ms |
+| JS heap, desktop / phone | 22.9 / 23.4 MB | 23.3 / 16.9 MB | 21.1 / 19.9 MB |
+| Geometries / textures | 167 / 44 | 176 / 45 | 167 / 44 |
+| Draw calls, desktop / phone (rack rear) | 125 / 71 | 125 / 71 | 125 / 71 |
+| Frames drawn in 10 s idle | 0 | 0 | 0 |
+| Frames drawn in 10 s idle, heat map on | 0 | — | 0 |
+
+What this shows:
+
+- **No slowdown we can measure.** The spread between two Phase 2 runs is wider than the gap between Phase 2 and `main`. The counts that load doesn't affect (geometries, textures, draw calls) are the same or lower than in Phase 1.
+- **Overlays:** switching one costs a single hitch while its texture is drawn: about 66–89 ms on the throttled phone, the same size as the plug-action hitch Phase 1 found. Left on, the heat map draws nothing while idle; it redraws once a game minute.
+- **To do:** repeat on a quiet machine to replace the Phase 1 figures as the reference, and check total memory on a real phone (Q11).
 
 ## Results: 21 December 2026, branch `phase-1`
 

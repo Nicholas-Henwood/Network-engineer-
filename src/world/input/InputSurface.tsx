@@ -32,6 +32,29 @@ const EDGE_PX = 28;
 const EDGE_DWELL_MS = 250;
 const HOVER_DELAY_MS = 350;
 
+/**
+ * Names drawn on targets keep a fixed size, so when the view is zoomed out they can overlap.
+ * Keep the most useful ones (open questions, then plant, then answered questions) and hide
+ * the rest until there is room. The targets themselves stay tappable.
+ */
+function hideCrowdedNames(buttons: Map<string, HTMLButtonElement>, laid: readonly ScreenTarget[]) {
+  const rank = (l: ScreenTarget) =>
+    l.target.action.type === 'plant' ? 1 : l.target.name?.startsWith('✓') ? 2 : 0;
+  const placed: DOMRect[] = [];
+  const named = laid.filter((l) => l.active && l.target.name).sort((a, b) => rank(a) - rank(b));
+  for (const l of named) {
+    const span = buttons.get(l.target.id)?.querySelector<HTMLElement>('.target-name');
+    if (!span) continue;
+    span.style.visibility = 'visible';
+    const r = span.getBoundingClientRect();
+    const hit = placed.some(
+      (p) => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top,
+    );
+    if (hit) span.style.visibility = 'hidden';
+    else placed.push(r);
+  }
+}
+
 function local(el: HTMLElement, e: { clientX: number; clientY: number }) {
   const r = el.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -77,6 +100,7 @@ export function InputSurface({ minPx }: { minPx: number }) {
         btn.style.width = `${l.rect.w}px`;
         btn.style.height = `${l.rect.h}px`;
       }
+      hideCrowdedNames(buttons.current, laid);
     };
     place();
     return rig.subscribe(place);
@@ -198,7 +222,7 @@ export function InputSurface({ minPx }: { minPx: number }) {
           if (st && (kind === 'port' || kind === 'device' || kind === 'button')) {
             hoverTimer.current = window.setTimeout(() => {
               if (hoverQuiet.current === st.target.id) return;
-              worldUi.setState({ info: { id: st.target.id, x, y } });
+              worldUi.setState({ info: { id: st.target.id, x, y, hover: true } });
             }, HOVER_DELAY_MS);
           } else if (worldUi.getState().info && !st) {
             hoverTimer.current = window.setTimeout(() => {
@@ -363,6 +387,13 @@ export function InputSurface({ minPx }: { minPx: number }) {
         gestures.current?.down(toInput(e));
       }}
       onPointerMove={(e) => {
+        // The mouse is on the info card: it is reading the card, not hovering what lies under it.
+        // (While dragging, the surface holds the pointer, so a drag never stops here.)
+        if (e.target instanceof Element && e.target.closest('[data-testid="info-card"]')) {
+          if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+          hoverTimer.current = null;
+          return;
+        }
         gestures.current?.move(toInput(e));
       }}
       onPointerUp={(e) => {
@@ -406,7 +437,13 @@ export function InputSurface({ minPx }: { minPx: number }) {
             onClick={() => {
               onButtonClick(tg);
             }}
-          />
+          >
+            {tg.name && (
+              <span className="target-name" aria-hidden="true">
+                {tg.name}
+              </span>
+            )}
+          </button>
         ))}
       </div>
       {drag && (

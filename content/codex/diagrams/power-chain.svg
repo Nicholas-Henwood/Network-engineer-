@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 240" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">The power chain</title>
+  <desc id="d">The grid and the generators both feed the automatic transfer switch. From there two separate paths, A and B, each run through a UPS with batteries and a distribution board to a rack PDU. Everything up to the rack PDU is for facilities and electricians. Technicians work from the PDU outlets onwards.</desc>
+  <g fill="none" stroke="#475569" stroke-width="3"><path d="M90 60 H110 V105 H130 M90 160 H110 V120 H130 M195 105 H210 V60 H225 M195 120 H210 V165 H225"/></g>
+  <g fill="none" stroke-width="3"><path d="M300 60 H320 M385 60 H420" stroke="#2563eb"/><path d="M300 165 H320 M385 165 H420" stroke="#f97316"/></g>
+  <g stroke="#334155" stroke-width="1.5">
+    <rect x="10" y="40" width="80" height="40" rx="4" fill="#e2e8f0"/><rect x="10" y="140" width="80" height="40" rx="4" fill="#e2e8f0"/><rect x="130" y="85" width="65" height="55" rx="4" fill="#fef9c3"/>
+    <rect x="225" y="35" width="75" height="50" rx="4" fill="#dbeafe"/><rect x="320" y="35" width="65" height="50" rx="4" fill="#dbeafe"/><rect x="420" y="35" width="80" height="50" rx="4" fill="#dcfce7"/>
+    <rect x="225" y="140" width="75" height="50" rx="4" fill="#ffedd5"/><rect x="320" y="140" width="65" height="50" rx="4" fill="#ffedd5"/><rect x="420" y="140" width="80" height="50" rx="4" fill="#dcfce7"/>
+  </g>
+  <g fill="#1e293b" text-anchor="middle">
+    <text x="50" y="64">Grid</text><text x="50" y="164">Generators</text><text x="162" y="117" font-weight="600">ATS</text>
+    <text x="262" y="57">UPS A</text><text x="262" y="73">batteries</text><text x="352" y="64">Board A</text><text x="460" y="64">PDU A</text>
+    <text x="262" y="162">UPS B</text><text x="262" y="178">batteries</text><text x="352" y="169">Board B</text><text x="460" y="169">PDU B</text>
+  </g>
+  <path d="M402 20 V205" stroke="#b91c1c" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="392" y="222" text-anchor="end" fill="#b91c1c">facilities and electricians</text><text x="412" y="222" fill="#15803d">your side</text>
+</svg>

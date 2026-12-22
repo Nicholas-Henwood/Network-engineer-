@@ -10,8 +10,14 @@
  */
 import { err, ok, type Result } from '../core/result';
 import { splitPortRef } from '../physical/geometry';
-import type { Catalogue, CableCategory, EngineState, TestRecord, WireMapPin } from '../types';
-import { CHANNEL_MAX_M, PERMANENT_LINK_MAX_M, permanentLinkAt, portClass } from './links';
+import type { Catalogue, EngineState, TestRecord, WireMapPin } from '../types';
+import {
+  CHANNEL_MAX_M,
+  PERMANENT_LINK_MAX_M,
+  permanentLinkAt,
+  portClass,
+  portModelOf,
+} from './links';
 
 /** Pin pairs of a correctly twisted 8-wire cable (T568A/B: 1-2, 3-6, 4-5, 7-8). VERIFY (V9). */
 export const GOOD_PAIRS: [number, number][] = [
@@ -82,6 +88,8 @@ export function testLink(
     const p = st.devices[device]?.ports[port];
     if (!p) return err('unknown-port');
     if (portClass(st, catalogue, ref) !== 'passive') return err('not-a-panel-port', { port: ref });
+    const kind = portModelOf(st, catalogue, ref)?.kind ?? '';
+    if (kind !== 'rj45') return err('connector-mismatch', { plug: 'rj45', port: kind });
     if (p.plug) return err('port-occupied', { port: ref });
   }
   if (main === remote) return err('same-port');
@@ -102,7 +110,6 @@ export function testLink(
     );
   }
   const tooLong = pl.link.lengthM > PERMANENT_LINK_MAX_M;
-  const category: CableCategory = pl.link.category;
   return ok(
     record(st, {
       kind: 'link',
@@ -110,7 +117,7 @@ export function testLink(
       pass: !tooLong,
       reason: tooLong ? 'too-long' : 'ok',
       lengthM: pl.link.lengthM,
-      category,
+      category: pl.link.category,
       wireMap: straightMap(),
       pairs: GOOD_PAIRS,
     }),

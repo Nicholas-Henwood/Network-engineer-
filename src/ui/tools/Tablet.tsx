@@ -12,15 +12,16 @@ import { downloadSaveFile } from '../export';
 import { gameStore, useGame } from '../hooks';
 import { CodexPage } from '../mission/CodexPage';
 import { verifyWork } from '../mission/actions';
+import { Tracer } from './Tracer';
 
-type Tab = 'job' | 'codex' | 'dcim' | 'save';
+type Tab = 'job' | 'codex' | 'dcim' | 'trace' | 'save';
 
 export function Tablet() {
   const t = useT();
   const session = useGame((s) => s.session);
   const [tab, setTab] = useState<Tab>('job');
   if (!session) return null;
-  const tabs: Tab[] = ['job', 'codex', 'dcim', 'save'];
+  const tabs: Tab[] = ['job', 'codex', 'dcim', 'trace', 'save'];
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div role="tablist" className="mb-2 flex gap-1" aria-label={t('hud.tool.tablet')}>
@@ -30,7 +31,7 @@ export function Tablet() {
             type="button"
             role="tab"
             aria-selected={tab === k}
-            className={`btn flex-1 text-xs ${tab === k ? 'btn-primary' : ''}`}
+            className={`btn min-w-0 flex-1 px-1 text-xs ${tab === k ? 'btn-primary' : ''}`}
             data-testid={`tablet-tab-${k}`}
             onClick={() => {
               setTab(k);
@@ -44,6 +45,7 @@ export function Tablet() {
         {tab === 'job' && <Job session={session} />}
         {tab === 'codex' && <Codex session={session} />}
         {tab === 'dcim' && <Dcim session={session} />}
+        {tab === 'trace' && <Tracer />}
         {tab === 'save' && <SaveTab />}
       </div>
     </div>
@@ -58,6 +60,7 @@ function Job({ session }: { session: GameSession }) {
   const run = session.run;
   if (!m || !run) return <p className="text-sm text-slate-300">{t('tablet.noJob')}</p>;
   const { mission, scoring } = m;
+  const left = m.review ? m.review.minutes * 60_000 - session.engine.state.clockMs : null;
   const results = new Map((run.results ?? []).map((r) => [r.id, r]));
   const costs = scoring.hintPenalty.map((p) => `−${p}`).join(', ');
 
@@ -75,6 +78,13 @@ function Job({ session }: { session: GameSession }) {
         </p>
         <h3 className="font-semibold text-white">{mission.title}</h3>
         <p className="mt-1 text-slate-300">{mission.briefing.task}</p>
+        {left !== null && (
+          <p className="mt-1 text-amber-200" data-testid="time-left">
+            {left >= 0
+              ? t('review.left', { min: Math.ceil(left / 60_000) })
+              : t('review.over', { min: Math.ceil(-left / 60_000) })}
+          </p>
+        )}
       </div>
       <div>
         <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
@@ -144,6 +154,18 @@ function Job({ session }: { session: GameSession }) {
         </ul>
         <p className="mt-2 text-xs text-slate-400">{t('tablet.hintCost', { costs })}</p>
       </div>
+      {session.mentorLines.length > 0 && (
+        <section data-testid="mentor-log">
+          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+            {t('mentor.said', { name: castName('mentor') })}
+          </h4>
+          <ul className="space-y-1 text-slate-300">
+            {session.mentorLines.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       <button
         type="button"
         className="btn btn-primary w-full"

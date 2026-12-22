@@ -1,12 +1,15 @@
 /**
  * Background traffic while the virtual clock runs: frame counters on every up link, damaged
- * frames (CRC errors) on faulty links, MAC learning on switches, and ageing of learned entries.
+ * frames (CRC errors) on faulty links, MAC learning on switches, ageing of learned entries, and
+ * broadcast storms: links on an unblocked loop fill up, and addresses jump between ports.
  * Randomness comes only from the engine's seeded PRNG, so a replay gives the same counters.
  */
 import type { EngineEvent } from '../core/events';
-import { nextFloat, type PrngState } from '../core/prng';
+import { nextFloat, nextInt, type PrngState } from '../core/prng';
+import { isSwitch } from '../l2/config';
+import { cross, fabricOf, segmentBlocked, vlanNode } from '../l2/fabric';
 import { splitPortRef } from '../physical/geometry';
-import type { Catalogue, DeviceState, EngineState, LinkState, PortRef } from '../types';
+import type { Catalogue, DeviceState, EngineState, LinkState, PortRef, Segment } from '../types';
 
 /** Frames per second every up link carries even when idle (link keepalives). Game value. */
 export const KEEPALIVE_FPS = 1;
@@ -29,27 +32,24 @@ export function damaged(rng: PrngState, frames: number, errorRate: number): numb
 
 /** The MAC a host sends from on this port. */
 function hostMac(d: DeviceState, port: string): string | undefined {
-  return d.macs[port];
+  // A bond uses its first member's address on every member.
+  return d.macs[d.bond?.members.includes(port) ? (d.bond.members[0] ?? port) : port];
 }
 
-/** Switches have a VLAN 1 interface; hosts don't. */
-function isSwitch(d: DeviceState): boolean {
-  return d.macs['Vlan1'] !== undefined;
-}
-
-/** Record that `sender` (on `senderPort`) was heard on a switch port. */
+/** Record that an address was heard on a switch interface (a port or a port channel). */
 export function learn(
   st: EngineState,
   sw: DeviceState,
   swPort: string,
   mac: string,
+  vlan: number,
   events: EngineEvent[],
 ): void {
   const existing = sw.macTable[mac];
   if (!existing || existing.port !== swPort) {
     events.push({ type: 'macLearned', device: sw.id, mac, port: swPort });
   }
-  sw.macTable[mac] = { port: swPort, vlan: 1, at: st.clockMs };
+  sw.macTable[mac] = { port: swPort, vlan, at: st.clockMs };
 }
 
 function uniqueUpLinks(st: EngineState): LinkState[] {
@@ -98,14 +98,63 @@ export function runTraffic(
     const framesBA = roundRandom(st.rng, fps * secs);
     carry(st, l.a, l.b, framesAB, l.errorRate);
     carry(st, l.b, l.a, framesBA, l.errorRate);
-    // A switch learns the address of a host that is sending.
-    for (const [sw, swRef, host, hostRef] of [
-      [db, l.b, da, l.a],
-      [da, l.a, db, l.b],
+  }
+  const f = fabricOf(st);
+  // A switch learns the address of a host that is sending.
+  for (const s of f.segments) {
+    for (const [near, far] of [
+      [s.a, s.b],
+      [s.b, s.a],
     ] as const) {
-      if (!isSwitch(sw) || isSwitch(host) || host.trafficFps <= 0) continue;
-      const mac = hostMac(host, splitPortRef(hostRef).port);
-      if (mac) learn(st, sw, splitPortRef(swRef).port, mac, events);
+      const [host, sw] = [st.devices[near.device], st.devices[far.device]];
+      if (!host || !sw || !isSwitch(sw) || isSwitch(host) || host.trafficFps <= 0) continue;
+      const mac = hostMac(host, near.ports[0] ?? '');
+      const c = cross(st, near, far, 0);
+      if (mac && c) learn(st, sw, far.iface, mac, c.vlan, events);
+    }
+  }
+  if (f.storm.length) runStorm(st, f.segments, new Set(f.storm), secs);
+}
+
+/** Frames a second on a link full of the smallest frames: 64 bytes, and 20 between frames. */
+export function lineRateFps(speedMbps: number): number {
+  return Math.floor((speedMbps * 1_000_000) / ((64 + 20) * 8));
+}
+
+function runStorm(st: EngineState, segments: Segment[], storm: Set<string>, secs: number): void {
+  const f = fabricOf(st);
+  const loopPorts = new Map<string, string[]>();
+  for (const s of segments) {
+    if (segmentBlocked(f, s)) continue;
+    for (const [near, far] of [
+      [s.a, s.b],
+      [s.b, s.a],
+    ] as const) {
+      const hot = [...storm]
+        .map((n) => n.split('|'))
+        .filter(([dev]) => dev === near.device)
+        .some(([, v]) => {
+          const c = cross(st, near, far, Number(v));
+          return c && (c.vlan === 0 || storm.has(vlanNode(far.device, c.vlan)));
+        });
+      if (!hot) continue;
+      loopPorts.set(near.device, [...(loopPorts.get(near.device) ?? []), near.iface]);
+      s.links.forEach((key, i) => {
+        const frames = Math.floor(lineRateFps(st.links[key]?.speed ?? 1000) * secs);
+        const tx = st.devices[near.device]?.ports[near.ports[i] ?? ''];
+        const rx = st.devices[far.device]?.ports[far.ports[i] ?? ''];
+        if (tx) tx.counters.txFrames += frames;
+        if (rx) {
+          rx.counters.rxFrames += frames;
+          rx.counters.rxBroadcast += frames;
+        }
+      });
+    }
+  }
+  // Copies of the same frame arrive everywhere, so switches keep moving the addresses.
+  for (const [id, ports] of loopPorts) {
+    for (const e of Object.values(st.devices[id]?.macTable ?? {})) {
+      if (storm.has(vlanNode(id, e.vlan))) e.port = ports[nextInt(st.rng, ports.length)] ?? e.port;
     }
   }
 }
@@ -121,5 +170,3 @@ export function ageTables(st: EngineState): void {
     }
   }
 }
-
-export { isSwitch };

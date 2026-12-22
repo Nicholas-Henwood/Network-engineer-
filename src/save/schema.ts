@@ -30,6 +30,19 @@ export const ProgressSchema = z.object({
   missions: z.record(z.string(), MissionProgressSchema).default({}),
   persistRequested: z.boolean().default(false),
   exportRemindedActs: z.array(z.number().int()).default([]),
+  /** Review shifts played. Kept apart from missions, so they never change mastery. */
+  reviews: z
+    .record(
+      z.string(),
+      z.object({
+        best: z.number().min(0).max(100),
+        last: z.number().min(0).max(100),
+        shifts: z.number().int().min(0),
+        /** When it was last played, as the number of the shift. */
+        at: z.number().int().min(0),
+      }),
+    )
+    .default({}),
 });
 export type Progress = z.infer<typeof ProgressSchema>;
 

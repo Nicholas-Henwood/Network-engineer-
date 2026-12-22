@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 220" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">What a cable audit finds</title>
+  <desc id="d">Left, before: a long lead coiled in the rack with no labels, and a lead plugged in at one end only. Right, after: a short lead of the right length with a label at each end, and the stray lead removed.</desc>
+  <g font-weight="600"><text x="20" y="18" fill="#b91c1c">Before</text><text x="280" y="18" fill="#15803d">After</text></g>
+  <g fill="#e2e8f0" stroke="#334155"><rect x="20" y="30" width="200" height="24" rx="3"/><rect x="20" y="150" width="200" height="24" rx="3"/><rect x="280" y="30" width="200" height="24" rx="3"/><rect x="280" y="150" width="200" height="24" rx="3"/></g>
+  <g fill="#0f172a" font-size="11"><text x="28" y="46">patch panel</text><text x="28" y="166">server</text><text x="288" y="46">patch panel</text><text x="288" y="166">server</text></g>
+  <g fill="none" stroke-width="3">
+    <path d="M150 54 C150 80 110 70 120 95 C130 120 90 110 100 130 C110 145 150 140 150 150" stroke="#2563eb"/>
+    <circle cx="125" cy="105" r="14" stroke="#2563eb"/>
+    <path d="M190 54 V100 Q190 115 205 118" stroke="#9333ea"/>
+    <path d="M410 54 V150" stroke="#2563eb"/>
+  </g>
+  <g font-size="10"><rect x="418" y="62" width="84" height="14" rx="2" fill="#fef9c3" stroke="#a16207"/><text x="422" y="73">A02-U42-P05</text><rect x="418" y="128" width="84" height="14" rx="2" fill="#fef9c3" stroke="#a16207"/><text x="422" y="139">A02-U20-ETH0</text></g>
+  <g fill="#334155" font-size="11"><text x="20" y="196">5 m lead for a 1.2 m route, no labels</text><text x="20" y="212">and a lead to nowhere (purple)</text><text x="280" y="196">2 m lead, labelled at both ends</text><text x="280" y="212">stray lead removed, records match</text></g>
+</svg>
