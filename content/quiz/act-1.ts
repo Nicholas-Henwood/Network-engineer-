@@ -240,4 +240,227 @@ export const act1Quiz: QuizItem[] = [
       'Counters keep their totals until cleared. Starting from zero after the fix, then watching for a while, shows clearly whether errors are still happening.',
     sources: [objectives('5.1')],
   },
+
+  // ---------------------------------------------------------------- Mission 1.4
+  {
+    id: 'q.1-4.order',
+    objectives: ['1.1'],
+    difficulty: 1,
+    prompt: 'Which list has the OSI layers in order, from layer 1 up?',
+    options: [
+      {
+        id: 'a',
+        text: 'Physical, network, data link, transport, session, application, presentation',
+      },
+      {
+        id: 'b',
+        text: 'Physical, data link, network, transport, session, presentation, application',
+      },
+      {
+        id: 'c',
+        text: 'Application, transport, network, data link, physical, session, presentation',
+      },
+      {
+        id: 'd',
+        text: 'Data link, physical, network, session, transport, presentation, application',
+      },
+    ],
+    answer: 'b',
+    explanation:
+      'From the bottom: physical, data link, network, transport, session, presentation, application. Many people learn it with a memory phrase of their own.',
+    sources: [objectives('1.1'), { kind: 'standard', ref: 'ISO/IEC 7498-1', verify: true }],
+  },
+  {
+    id: 'q.1-4.bottom-up',
+    objectives: ['5.1'],
+    difficulty: 1,
+    prompt: 'A server can’t be reached. Why check the link light before its IP settings?',
+    options: [
+      { id: 'a', text: 'IP settings can’t be checked remotely' },
+      { id: 'b', text: 'Link lights are more often wrong than IP settings' },
+      { id: 'c', text: 'Without layer 1, nothing above it can work, and it is quick to check' },
+      { id: 'd', text: 'The standard requires it' },
+    ],
+    answer: 'c',
+    explanation:
+      'Working from the bottom up rules out each layer in turn. A missing link makes every higher-layer test fail, so look at it first.',
+    sources: [objectives('5.1')],
+  },
+  {
+    id: 'q.1-4.encapsulation',
+    objectives: ['1.1'],
+    difficulty: 2,
+    prompt: 'A web request leaves a server. What wraps what, from the inside out?',
+    options: [
+      { id: 'a', text: 'Data inside a TCP segment, inside an IP packet, inside an Ethernet frame' },
+      { id: 'b', text: 'An Ethernet frame inside an IP packet, inside a TCP segment' },
+      { id: 'c', text: 'An IP packet inside data, inside a frame' },
+      { id: 'd', text: 'Nothing is wrapped; each layer sends its own message' },
+    ],
+    answer: 'a',
+    explanation:
+      'Each layer adds its own header around what the layer above gave it. The receiver removes them in the opposite order.',
+    sources: [objectives('1.1')],
+  },
+  {
+    id: 'q.1-4.device',
+    objectives: ['1.1', '1.2'],
+    difficulty: 2,
+    prompt: 'Which device makes its forwarding decisions at layer 3?',
+    options: [
+      { id: 'a', text: 'A patch panel' },
+      { id: 'b', text: 'A switch that only switches frames' },
+      { id: 'c', text: 'A media converter' },
+      { id: 'd', text: 'A router' },
+    ],
+    answer: 'd',
+    explanation:
+      'A router forwards packets between networks by IP address. A switch forwards frames by MAC address (layer 2); a patch panel and a media converter only carry the signal (layer 1).',
+    sources: [objectives('1.2')],
+  },
+  // ---------------------------------------------------------------- Mission 1.5
+  {
+    id: 'q.1-5.scheme',
+    objectives: ['3.1'],
+    difficulty: 1,
+    prompt: 'A lead’s label reads “A02-U20-ETH0 / A02-U42-P05”. What does it tell you?',
+    options: [
+      { id: 'a', text: 'Who installed it, and when' },
+      { id: 'b', text: 'Where each end goes: rack, height and port' },
+      { id: 'c', text: 'Its length and category' },
+      { id: 'd', text: 'The customer’s account number' },
+    ],
+    answer: 'b',
+    explanation:
+      'A good scheme lets anyone find both ends without tracing the cable. It also has to match the records, or it misleads.',
+    sources: [{ kind: 'standard', ref: 'ANSI/TIA-606-D', verify: true }],
+  },
+  {
+    id: 'q.1-5.slack',
+    objectives: ['2.4'],
+    difficulty: 1,
+    prompt: 'Why replace a 5 m lead that only needs 2 m, if it works?',
+    options: [
+      { id: 'a', text: 'Long leads are slower' },
+      { id: 'b', text: 'Coiled spare length blocks airflow and makes leads hard to trace' },
+      { id: 'c', text: 'Long leads use more power' },
+      { id: 'd', text: 'There is no reason' },
+    ],
+    answer: 'b',
+    explanation:
+      'A few metres make no difference to the signal here, but coils fill the cable managers, trap heat and hide which lead is which.',
+    sources: [objectives('2.4')],
+  },
+  {
+    id: 'q.1-5.orphan',
+    objectives: ['3.1'],
+    difficulty: 2,
+    prompt:
+      'You find a lead plugged into a switch, with the other end loose. It isn’t on the patch schedule. What do you do?',
+    options: [
+      { id: 'a', text: 'Leave it: someone may need it' },
+      { id: 'b', text: 'Plug the loose end into the nearest free port' },
+      { id: 'c', text: 'Remove it, and note it on the ticket' },
+      { id: 'd', text: 'Label it “spare”' },
+    ],
+    answer: 'c',
+    explanation:
+      'A lead that isn’t in the records confuses the next audit, and someone may plug it in somewhere it makes a loop. The records say what belongs.',
+    sources: [objectives('3.1')],
+  },
+  {
+    id: 'q.1-5.window',
+    objectives: ['3.1'],
+    difficulty: 1,
+    prompt: 'Why tell the NOC before you unplug a live lead, even for a minute?',
+    options: [
+      {
+        id: 'a',
+        text: 'So they can agree it with the customer, and know the alarm is planned work',
+      },
+      { id: 'b', text: 'Because they have to unlock the rack' },
+      { id: 'c', text: 'It is only polite; it changes nothing' },
+      { id: 'd', text: 'So they can turn off the switch first' },
+    ],
+    answer: 'a',
+    explanation:
+      'To the customer a planned minute and a fault look the same unless they were told. The NOC won’t chase an alarm it expects.',
+    sources: [objectives('3.1')],
+  },
+  // ---------------------------------------------------------------- Mission 1.6
+  {
+    id: 'q.1-6.class',
+    objectives: ['1.5'],
+    difficulty: 2,
+    prompt: 'In ISO/IEC 11801 terms, what does “Class EA” describe?',
+    options: [
+      { id: 'a', text: 'The performance of a whole channel or link, made from Category 6A parts' },
+      { id: 'b', text: 'A brand of cable' },
+      { id: 'c', text: 'A fibre type' },
+      { id: 'd', text: 'The colour of the jacket' },
+    ],
+    answer: 'a',
+    explanation:
+      'ISO uses Class for the installed channel or link and Category for the parts. TIA uses Category for both.',
+    sources: [{ kind: 'standard', ref: 'ISO/IEC 11801-1', verify: true }],
+  },
+  {
+    id: 'q.1-6.floor',
+    objectives: ['1.5'],
+    difficulty: 2,
+    prompt:
+      'An office specification mentions a “floor distributor”. What would a TIA drawing call it?',
+    options: [
+      { id: 'a', text: 'The main cross-connect' },
+      { id: 'b', text: 'The horizontal cross-connect, usually in the telecommunications room' },
+      { id: 'c', text: 'The entrance room' },
+      { id: 'd', text: 'A consolidation point' },
+    ],
+    answer: 'b',
+    explanation:
+      'The floor distributor serves the outlets on one floor, which is what TIA’s horizontal cross-connect does. The campus and building distributors match TIA’s main and intermediate cross-connects.',
+    sources: [
+      { kind: 'standard', ref: 'ISO/IEC 11801-1', verify: true },
+      { kind: 'standard', ref: 'ANSI/TIA-568.0-E', verify: true },
+    ],
+  },
+  {
+    id: 'q.1-6.same',
+    objectives: ['1.5'],
+    difficulty: 1,
+    prompt:
+      'In both TIA and ISO/IEC terms, what is the difference between a channel and a permanent link?',
+    options: [
+      { id: 'a', text: 'There is none' },
+      { id: 'b', text: 'The channel is fibre, the permanent link copper' },
+      { id: 'c', text: 'The permanent link is longer' },
+      {
+        id: 'd',
+        text: 'The channel includes the patch leads; the permanent link is the installed cable only',
+      },
+    ],
+    answer: 'd',
+    explanation:
+      'The permanent link stays in the walls and trays. The channel is everything between the two pieces of equipment, leads included.',
+    sources: [{ kind: 'standard', ref: 'ISO/IEC 11801-1', verify: true }],
+  },
+  {
+    id: 'q.1-6.spec',
+    objectives: ['3.1'],
+    difficulty: 1,
+    prompt: 'A specification names ISO/IEC 11801. Which words do you use in your test report?',
+    options: [
+      { id: 'a', text: 'TIA words, because the certifier uses them' },
+      { id: 'b', text: 'Whatever is shortest' },
+      {
+        id: 'c',
+        text: 'The specification’s own terms and test limits, so the customer can check them',
+      },
+      { id: 'd', text: 'Both, mixed together' },
+    ],
+    answer: 'c',
+    explanation:
+      'The customer’s consultant checks your report against their specification. Using its words and limits makes that easy, and certifiers can test to either standard.',
+    sources: [objectives('3.1')],
+  },
 ];

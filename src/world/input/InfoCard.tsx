@@ -90,7 +90,7 @@ export function InfoCard() {
         act('fit-optic', t('info.fitOptic'), () => {
           store.run((s) => s.fitOptic(ref), 'ok.opticFitted');
         });
-      if (optic && !ps?.plug && !hand)
+      if (optic && !ps?.plug && (!hand || hand.kind === 'cable-end'))
         act('remove-optic', t('info.removeOptic'), () => {
           store.run((s) => s.removeOptic(ref), 'ok.opticRemoved');
         });

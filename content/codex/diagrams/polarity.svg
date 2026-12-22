@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 230" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">Polarity of a duplex fibre run</title>
+  <desc id="d">Top: a correct run crosses the two fibres once overall, so transmit at one switch reaches receive at the other, and red light into fibre 1 comes out of fibre 2. Bottom: one lead is reversed, the run is straight, transmit meets transmit, and red light comes out of fibre 1.</desc>
+  <g font-weight="600"><text x="10" y="18" fill="#15803d">Correct: the run crosses once</text><text x="10" y="128" fill="#b91c1c">Reversed: the run is straight</text></g>
+  <g fill="#e2e8f0" stroke="#334155"><rect x="10" y="30" width="60" height="70" rx="4"/><rect x="450" y="30" width="60" height="70" rx="4"/><rect x="10" y="140" width="60" height="70" rx="4"/><rect x="450" y="140" width="60" height="70" rx="4"/></g>
+  <g fill="#334155" font-size="11"><text x="20" y="54">Tx</text><text x="20" y="88">Rx</text><text x="478" y="54">Tx</text><text x="478" y="88">Rx</text><text x="20" y="164">Tx</text><text x="20" y="198">Rx</text><text x="478" y="164">Tx</text><text x="478" y="198">Rx</text></g>
+  <g fill="none" stroke-width="4">
+    <path d="M70 50 H230 L290 84 H450" stroke="#dc2626"/><path d="M70 84 H230 L290 50 H450" stroke="#64748b"/>
+    <path d="M70 160 H450" stroke="#dc2626"/><path d="M70 194 H450" stroke="#64748b"/>
+  </g>
+  <g fill="#334155" text-anchor="middle"><text x="260" y="112">red light in at fibre 1 → out at fibre 2</text><text x="260" y="222">red light in at fibre 1 → out at fibre 1: no link</text></g>
+</svg>

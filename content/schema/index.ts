@@ -233,6 +233,7 @@ export const ConfigChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('keys') }),
   z.strictObject({ kind: z.literal('ssh'), on: z.boolean() }),
 ]);
+export type ConfigChange = z.infer<typeof ConfigChangeSchema>;
 
 const FacilitySpecSchema = z.strictObject({
   baseLoadW: z.number().min(0),

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 190" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">What the inspection scope shows</title>
+  <desc id="d">Four end faces seen through a scope. Clean: an even face. Dust: separate specks, cleared by one clean. Oil: a smear, which often needs two cleans. Scratch: damage that cleaning cannot fix, so the lead is replaced.</desc>
+  <g stroke="#475569" stroke-width="2" fill="#e5e7eb">
+    <circle cx="70" cy="80" r="48"/><circle cx="195" cy="80" r="48"/><circle cx="320" cy="80" r="48"/><circle cx="445" cy="80" r="48"/>
+  </g>
+  <g fill="#cbd5e1"><circle cx="70" cy="80" r="14"/><circle cx="195" cy="80" r="14"/><circle cx="320" cy="80" r="14"/><circle cx="445" cy="80" r="14"/></g>
+  <g fill="#334155"><circle cx="182" cy="66" r="4"/><circle cx="208" cy="92" r="3"/><circle cx="214" cy="60" r="2.5"/><circle cx="176" cy="98" r="3"/></g>
+  <ellipse cx="318" cy="78" rx="30" ry="14" fill="#a16207" opacity="0.35" transform="rotate(-20 318 78)"/>
+  <path d="M415 60 L475 104 M430 52 L462 112" stroke="#b91c1c" stroke-width="2.5"/>
+  <g text-anchor="middle" fill="#1e293b" font-weight="600"><text x="70" y="148">Clean</text><text x="195" y="148">Dust</text><text x="320" y="148">Oil</text><text x="445" y="148">Scratch</text></g>
+  <g text-anchor="middle" fill="#475569"><text x="70" y="166">plug it in</text><text x="195" y="166">clean once</text><text x="320" y="166">clean, maybe twice</text><text x="445" y="166">replace the lead</text></g>
+</svg>

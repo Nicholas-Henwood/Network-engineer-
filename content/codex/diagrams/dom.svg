@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 200" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="12">
+  <title id="t">Reading light levels at both ends</title>
+  <desc id="d">A scale of light power in dBm from minus 12 to 0. Switch A transmits minus 8.5, below its lowest transmit level of minus 7.3, so it is marked low. Switch B receives minus 9.1, just above its lowest receive level of minus 9.9, in the zone where frames are damaged. One end with low transmit points to that transceiver.</desc>
+  <g stroke="#94a3b8"><path d="M40 60 H480 M40 140 H480"/></g>
+  <g fill="#475569" text-anchor="middle" font-size="11">
+    <text x="40" y="190">−12</text><text x="150" y="190">−9</text><text x="260" y="190">−6</text><text x="370" y="190">−3</text><text x="480" y="190">0 dBm</text>
+  </g>
+  <rect x="40" y="130" width="77" height="20" fill="#fecaca"/><rect x="117" y="130" width="37" height="20" fill="#fde68a"/>
+  <rect x="40" y="50" width="173" height="20" fill="#fecaca"/>
+  <g font-weight="600"><text x="40" y="38" fill="#1e293b">Transmit, switch A</text><text x="40" y="118" fill="#1e293b">Receive, switch B</text></g>
+  <circle cx="168" cy="60" r="7" fill="#dc2626"/><text x="180" y="44" fill="#b91c1c">−8.5: Tx LOW</text>
+  <circle cx="146" cy="140" r="7" fill="#d97706"/><text x="160" y="124" fill="#b45309">−9.1: errors begin</text>
+  <path d="M213 50 V70" stroke="#b91c1c" stroke-width="2"/><text x="216" y="84" fill="#475569" font-size="11">lowest Tx −7.3</text>
+  <path d="M117 130 V150" stroke="#b91c1c" stroke-width="2"/><text x="60" y="166" fill="#475569" font-size="11">lowest Rx −9.9</text>
+</svg>

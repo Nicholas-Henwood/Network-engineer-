@@ -810,9 +810,13 @@ export class GameSession {
     });
   }
 
+  /**
+   * Take a transceiver out. A lead end you have just unplugged can hang from its panel while
+   * you do: unplug it there to pick the lead up again.
+   */
   removeOptic(port: PortRef): ActionResult {
     return this.act(`removeOptic ${port}`, () => {
-      if (this.g.hand) return fail('hands-full');
+      if (this.g.hand && this.g.hand.kind !== 'cable-end') return fail('hands-full');
       if (!this.atRack(this.rackOfPort(port))) return fail('not-here');
       const r = this.engine.removeOptic(port, HAND);
       if (!r.ok) return r;
@@ -1118,6 +1122,8 @@ export class GameSession {
         },
       );
     }
+    // A login over SSH from this terminal: an attempt that timed out or was refused isn't one.
+    if (!t.ssh && o.session.ssh) this.log('note', `sshLogin ${device} ${o.session.device}`);
     this.changed();
     return done(o);
   }
