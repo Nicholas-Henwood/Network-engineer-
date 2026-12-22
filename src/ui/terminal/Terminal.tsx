@@ -27,7 +27,7 @@ export function Terminal() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2" data-testid="terminal-panel">
       <div
-        className="flex flex-wrap items-center gap-1"
+        className="tool-strip flex shrink-0 items-center gap-1 overflow-x-auto pb-1"
         role="tablist"
         aria-label={t('terminal.pick')}
       >
@@ -40,7 +40,7 @@ export function Terminal() {
               type="button"
               role="tab"
               aria-selected={active === h.id}
-              className={`btn px-2 text-xs ${active === h.id ? 'btn-primary' : ''}`}
+              className={`btn shrink-0 px-2 text-xs ${active === h.id ? 'btn-primary' : ''}`}
               data-testid={`term-host-${h.id}`}
               title={t(`terminal.kind.${h.kind}`)}
               onClick={() => {
@@ -56,7 +56,7 @@ export function Terminal() {
         })}
         <button
           type="button"
-          className={`btn px-2 text-xs ${tracing ? 'btn-primary' : ''}`}
+          className={`btn shrink-0 px-2 text-xs ${tracing ? 'btn-primary' : ''}`}
           data-testid="term-tracer"
           aria-pressed={tracing}
           onClick={() => {
@@ -68,7 +68,7 @@ export function Terminal() {
         {open && !tracing && (
           <button
             type="button"
-            className="btn ml-auto px-2 text-xs"
+            className="btn ml-auto shrink-0 px-2 text-xs"
             data-testid="term-disconnect"
             onClick={() => {
               disconnect(active);

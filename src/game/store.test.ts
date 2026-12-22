@@ -192,6 +192,9 @@ describe('missions in the store', () => {
         missions: {
           '1.2': { attempts: 1, best: 90, mastered: true, completed: true },
           '1.3': { attempts: 1, best: 85, mastered: true, completed: true },
+          '1.4': { attempts: 1, best: 85, mastered: true, completed: true },
+          '1.5': { attempts: 1, best: 85, mastered: true, completed: true },
+          '1.6': { attempts: 1, best: 85, mastered: true, completed: true },
         },
       },
     }));

@@ -66,6 +66,8 @@ export function ToolPanel() {
   const env = useDeviceEnv();
   if (!tool) return null;
   const portrait = env.height > env.width;
+  // A phone on its side has little height: the laptop takes the whole screen there.
+  const short = !portrait && env.height < 560;
   const close = () => {
     worldUi.setState({ tool: null });
   };
@@ -76,12 +78,14 @@ export function ToolPanel() {
       data-testid={`panel-${tool}`}
       className={`panel pointer-events-auto absolute z-40 flex flex-col ${
         portrait
-          ? 'inset-x-0 bottom-0 h-[62vh] rounded-b-none'
-          : `bottom-[3.75rem] right-2 top-[3.5rem] ${
-              tool === 'laptop'
-                ? 'w-[min(44rem,calc(100%-5rem))]'
-                : 'w-[min(26rem,calc(100%-5rem))]'
-            }`
+          ? `inset-x-0 bottom-0 rounded-b-none ${tool === 'laptop' ? 'top-[4rem]' : 'h-[62vh]'}`
+          : short && tool === 'laptop'
+            ? 'inset-2'
+            : `bottom-[3.75rem] right-2 top-[3.5rem] ${
+                tool === 'laptop'
+                  ? 'w-[min(44rem,calc(100%-5rem))]'
+                  : 'w-[min(26rem,calc(100%-5rem))]'
+              }`
       }`}
       style={portrait ? { paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' } : undefined}
       onPointerDown={(e) => {
