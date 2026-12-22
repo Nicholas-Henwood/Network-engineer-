@@ -3,12 +3,15 @@
  * the tools, check the work and take the quiz, all with real taps, clicks and keys.
  */
 import { expect, type Page, type TestInfo } from '@playwright/test';
-import { act1Quiz } from '../../content/quiz/act-1';
+import { quizItems } from '../../content/quiz';
 import {
+  back,
   centreOf,
   hook,
   isTouch,
+  level,
   longPress,
+  navTop,
   openCart,
   settle,
   shot,
@@ -17,10 +20,9 @@ import {
   zoomUntilActive,
 } from './helpers';
 
-export const SHOTS = 'phase-1';
-
+/** Screenshots go to the folder of the phase the mission was built in. */
 export async function phaseShot(page: Page, info: TestInfo, name: string): Promise<void> {
-  await shot(page, info, name, SHOTS);
+  await shot(page, info, name, /^1\.[123]-/.test(name) ? 'phase-1' : 'phase-2');
 }
 
 /** From the title screen into the hands-on part of a mission. */
@@ -108,7 +110,7 @@ export async function quizAndDebrief(page: Page, info: TestInfo, id: string): Pr
   await expect(page.getByTestId('mission-quiz')).toBeVisible();
   const run = await hook(page, 'run');
   for (const item of run?.quiz.items ?? []) {
-    const q = act1Quiz.find((x) => x.id === item);
+    const q = quizItems.find((x) => x.id === item);
     if (!q) throw new Error(`unknown quiz item ${item}`);
     const opt = page.getByTestId(`quiz-${item}-${q.answer}`);
     await opt.scrollIntoViewIfNeeded();
@@ -307,4 +309,50 @@ export async function arrowTo(page: Page, id: string): Promise<void> {
     await page.keyboard.press(key);
   }
   throw new Error(`Arrow keys never reached ${id}`);
+}
+
+/** From wherever the view is, up to the site map and into a building's room. */
+export async function goToRoom(page: Page, info: TestInfo, room: string): Promise<void> {
+  await settle(page);
+  const top = await navTop(page);
+  if (top['level'] === 'room' && top['room'] === room) return;
+  while ((await level(page)) !== 'site') await back(page, info);
+  await tapTarget(page, info, `building:${room}`);
+  await expect.poll(async () => (await navTop(page))['room']).toBe(room);
+  await settle(page);
+}
+
+/** Answer the question at a point of the open room, read the reply and close the panel. */
+export async function answerPoint(
+  page: Page,
+  info: TestInfo,
+  point: string,
+  option: string,
+  picture?: string,
+): Promise<void> {
+  await hearMentor(page, info);
+  await resetView(page, info);
+  await tapTarget(page, info, `point:${point}`);
+  await expect(page.getByTestId('point-panel')).toBeVisible();
+  const opt = page.getByTestId(`point-opt-${option}`);
+  await opt.scrollIntoViewIfNeeded();
+  await tapControl(page, info, `point-opt-${option}`);
+  await expect(page.getByTestId('point-reply')).toBeVisible();
+  if (picture) await phaseShot(page, info, picture);
+  await tapControl(page, info, 'point-close');
+  await expect(page.getByTestId('point-panel')).toBeHidden();
+  // A reply can bring a line from the mentor, which covers part of the room on a small screen.
+  await page.waitForTimeout(100);
+  await hearMentor(page, info);
+}
+
+/** Close the mentor's line if there is one on the screen. */
+export async function hearMentor(page: Page, info: TestInfo): Promise<void> {
+  if (
+    await page
+      .getByTestId('mentor-ok')
+      .isVisible()
+      .catch(() => false)
+  )
+    await tapControl(page, info, 'mentor-ok');
 }

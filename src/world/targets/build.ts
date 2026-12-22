@@ -48,6 +48,10 @@ export interface Target {
   /** Size in metres along the view's right and up directions. */
   w: number;
   h: number;
+  /** Text drawn on the target at a fixed, readable size, whatever the zoom. */
+  name?: string;
+  /** Never smaller on the screen than the minimum size: for the few places a mission needs. */
+  grow?: boolean;
   /** Higher layers win where targets overlap (a port over its device). */
   layer: number;
   disabled?: boolean;
@@ -292,6 +296,8 @@ export function buildTargets(level: NavLevel, ctx: TargetContext): Target[] {
           w: p.w,
           h: p.d,
           layer: LAYER.device,
+          name: done ? `✓ ${p.name}` : p.hidden ? '?' : p.name,
+          grow: true,
         });
       });
       for (const u of site.plant ?? []) {
@@ -304,6 +310,8 @@ export function buildTargets(level: NavLevel, ctx: TargetContext): Target[] {
           w: u.w,
           h: u.d,
           layer: LAYER.rack,
+          name: u.name,
+          grow: true,
         });
       }
       return out;

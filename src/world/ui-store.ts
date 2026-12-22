@@ -19,7 +19,8 @@ export interface DragLine {
 
 export interface WorldUi {
   /** Info card for a target, anchored at a screen point. */
-  info: { id: string; x: number; y: number; keyboard?: boolean } | null;
+  /** `hover`: opened by resting the mouse on a target, not by a tap or long-press. */
+  info: { id: string; x: number; y: number; keyboard?: boolean; hover?: boolean } | null;
   panel: 'cart' | 'shelf' | null;
   /** The point whose question is open. */
   point: string | null;

@@ -111,10 +111,14 @@ export function activate(t: Target, env: ActivateEnv): void {
       const hand = session.hand;
       const { device, port } = splitPortRef(a.port);
       const model = session.engine.model(device);
-      const kind = model ? findPortModel(model, port)?.kind : undefined;
+      const pm = model ? findPortModel(model, port) : undefined;
+      const kind = pm?.kind;
+      const psuFailed =
+        pm?.psu !== undefined && session.engine.device(device)?.badPsus?.includes(pm.psu);
       if (hand?.kind === 'optic' && kind === 'sfp-cage' && !session.engine.opticAt(a.port)) {
         store.getState().run((g) => g.fitOptic(a.port), 'ok.opticFitted');
-      } else if (kind === 'console') {
+      } else if (kind === 'console' || (psuFailed && !session.engine.port(a.port)?.plug)) {
+        // A failed power supply with its cord out: offer the swap before taking a cord back.
         worldUi.setState({ info: { id: t.id, x: env.at.x, y: env.at.y } });
       } else if (hand?.kind === 'lead') {
         store.getState().run((g) => g.plug(a.port), 'ok.pluggedFirst');

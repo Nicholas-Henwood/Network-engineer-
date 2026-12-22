@@ -92,6 +92,25 @@ body {
   height: 1px;
   overflow: hidden;
 }
+.target-name {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max-content;
+  max-width: 6rem;
+  transform: translate(-50%, -50%);
+  padding: 0.125rem 0.375rem;
+  border-radius: 4px;
+  background: rgb(11 18 32 / 0.82);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+.target-btn[data-active='false'] .target-name {
+  display: none;
+}
 .target-btn:focus-visible {
   outline: 3px solid #ffd54a;
   outline-offset: 1px;
@@ -106,4 +125,10 @@ body {
 }
 .target-btn[data-kind='slot'][data-active='true']:nth-child(odd) {
   background: rgb(79 143 247 / 0.24);
+}
+
+/* The tool strip scrolls sideways on a narrow phone when the belt is full. */
+.tool-strip {
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
 }

@@ -138,10 +138,7 @@ export function Room({ room }: { room: RoomData }) {
   );
 }
 
-/** Label text size that fits a block of this width. */
-const fitText = (text: string, w: number, d: number) =>
-  Math.max(0.16, Math.min(0.42, d * 0.5, (w * 1.25) / Math.max(4, text.length) / 0.6));
-
+/** The names are drawn by the target layer, at a readable size. */
 export function Points({ session, room }: { session: GameSession; room: string }) {
   useGame((s) => s.rev);
   return (
@@ -150,9 +147,7 @@ export function Points({ session, room }: { session: GameSession; room: string }
         .filter((p) => p.room === room)
         .map((p) => {
           const done = session.pointDone(p);
-          const text = p.hidden && !done ? '?' : done ? `✓ ${p.name}` : p.name;
           const colour = done ? '#2f8f5b' : p.colour;
-          const top = p.h ?? 0.01;
           return (
             <group key={p.id}>
               {p.h ? (
@@ -171,12 +166,6 @@ export function Points({ session, room }: { session: GameSession; room: string }
                   opacity={0.85}
                 />
               )}
-              <Label
-                text={text}
-                position={[p.x, top + 0.02, p.z]}
-                height={text === '?' ? 0.9 : fitText(text, p.w, p.d)}
-                facing="up"
-              />
             </group>
           );
         })}
@@ -209,12 +198,6 @@ export function Plant({ session, room }: { session: GameSession; room: string })
               <boxGeometry args={[u.w, u.h, u.d]} />
               <meshLambertMaterial color={PLANT_COLOUR[state.tone]} />
             </mesh>
-            <Label
-              text={u.name}
-              position={[u.x, u.h + 0.02, u.z]}
-              height={fitText(u.name, u.w, u.d)}
-              facing="up"
-            />
           </group>
         );
       })}

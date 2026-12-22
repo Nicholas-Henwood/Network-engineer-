@@ -37,6 +37,7 @@ import {
 test.describe('Phase 1', () => {
   test('Mission 1.1, Rack and stack, start to finish', async ({ page }, info) => {
     await page.goto('/');
+    await importProgress(page, ['0.5']);
     await startMission(page, info, '1.1');
 
     // Rails, then the server, at A02 U20, front to the cold aisle.
@@ -225,6 +226,7 @@ test.describe('Phase 1', () => {
     browser,
   }, info) => {
     await page.goto('/');
+    await importProgress(page, ['0.5']);
     await startMission(page, info, '1.1');
     await goToRack(page, info, 'A02', 'front');
     await openCart(page, info);
@@ -264,8 +266,11 @@ test.describe('Phase 1', () => {
 
   test('Mission 1.1 with the keyboard only (desktop)', async ({ page }, info) => {
     test.skip(isTouch(info), 'Keyboard route runs on the desktop set-up.');
+    // Tabbing passes every mission before 1.1 and every item of the cart's stock: it takes time.
+    test.setTimeout(240_000);
     await page.goto('/');
     await expect(page.getByTestId('title-screen')).toBeVisible();
+    await importProgress(page, ['0.5']);
     await tabTo(page, 'mission-1.1');
     await expect(page.getByTestId('mission-briefing')).toBeVisible();
     await tabTo(page, 'mission-next');

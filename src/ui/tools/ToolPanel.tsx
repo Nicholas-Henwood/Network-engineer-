@@ -36,7 +36,7 @@ export function ToolButtons() {
   const open = useWorldUi((s) => s.tool);
   return (
     <div
-      className="flex min-w-0 items-center gap-1 overflow-x-auto"
+      className="tool-strip flex min-w-0 items-center gap-1 overflow-x-auto max-[519px]:flex-1 max-[519px]:basis-0"
       role="toolbar"
       aria-label={t('hud.tools')}
     >
@@ -44,7 +44,7 @@ export function ToolButtons() {
         <button
           key={tool}
           type="button"
-          className={`btn btn-icon shrink-0 ${open === tool ? 'btn-primary' : ''}`}
+          className={`btn btn-icon shrink-0 max-[519px]:first:ml-auto ${open === tool ? 'btn-primary' : ''}`}
           aria-label={t(`hud.tool.${tool}`)}
           aria-pressed={open === tool}
           title={t(`hud.tool.${tool}`)}

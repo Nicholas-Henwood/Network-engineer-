@@ -30,9 +30,8 @@ function TopBar() {
       >
         <span aria-hidden="true">←</span>
       </button>
-      {/* On narrow screens the tools take the first row and the current level gets a row of its
-          own below, so it always shows in full. */}
-      <div className="hidden flex-1 max-[519px]:block" aria-hidden="true" />
+      {/* On narrow screens the tools take the rest of the first row (scrolling sideways when
+          there are many) and the current level gets a row of its own below, in full. */}
       {/* The current level always shows in full; the levels above shorten when space is short. */}
       <nav
         aria-label={t('hud.breadcrumbs')}
@@ -346,6 +345,9 @@ function HandAndCart() {
   const level = useGame((s) => s.nav[s.nav.length - 1]);
   const mode = useMode();
   const [open, setOpen] = useState(mode === 'computer');
+  // An info card is drawn under the HUD, so the tray steps aside while one is open by a tap or long-press.
+  // One that opened under a resting mouse or the keyboard focus closes when they move on.
+  const pinnedCard = useWorldUi((s) => s.info !== null && !s.info.hover && !s.info.keyboard);
   if (!session || !level) return null;
   const hand = session.hand;
   const atRack = level.level === 'rack' ? level.rack : null;
@@ -356,7 +358,7 @@ function HandAndCart() {
       className="pointer-events-none absolute bottom-2 right-2 z-30 flex max-w-[min(22rem,calc(100%-4.5rem))] flex-col items-end gap-2"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      {atRack && open && (
+      {atRack && open && !pinnedCard && (
         <div
           className="panel pointer-events-auto max-h-[min(60vh,22rem)] w-72 max-w-full overflow-y-auto"
           data-testid="cart-tray"

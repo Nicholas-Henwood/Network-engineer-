@@ -28,8 +28,9 @@ export function layoutTargets(
 ): ScreenTarget[] {
   return targets.map((target) => {
     const c = project(cam, target.center, vp);
-    const w = target.w * cam.zoom;
-    const h = target.h * cam.zoom;
+    const least = target.grow ? minPx : 0;
+    const w = Math.max(least, target.w * cam.zoom);
+    const h = Math.max(least, target.h * cam.zoom);
     const rect = { x: c.x - w / 2, y: c.y - h / 2, w, h };
     // At least half of it must be inside the area the HUD leaves free.
     const visW = Math.min(rect.x + w, vp.w - vp.insetRight) - Math.max(rect.x, vp.insetLeft);
